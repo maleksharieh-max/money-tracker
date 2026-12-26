@@ -1,0 +1,24 @@
+# Private data. These must never be committed.
+*.csv
+*.CSV
+*.xlsx
+*.xls
+*.numbers
+*.ofx
+*.qfx
+backup*.json
+*-backup*.json
+*.backup
+*.moneybackup
+backups/
+
+# Build and tools
+node_modules/
+dist/
+dev-dist/
+test-results/
+playwright-report/
+*.tsbuildinfo
+*.log
+.env*
+.DS_Store
