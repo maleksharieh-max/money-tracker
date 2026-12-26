@@ -38,13 +38,20 @@ export type MonthView = {
   /** How far above (+) or below (−) the line we are. */
   margin: number
   status: Status
+  /** Today's share, minus what today has already used. Drops to 0 once it is spent. */
   safeToday: number
+  /** What tomorrow's share would be if nothing else is spent today, or null on the last day. */
+  safeTomorrow: number | null
   /** No spending days needed to get back to the line, or null if this month is too short for that. */
   quietDays: number | null
   spentToday: number
   /** Essential spending. No limit, and it never touches the tank. */
   essentials: number
   byCategory: Partial<Record<CategoryId, number>>
+  /** Discretionary spending on each day of the month. */
+  byDay: number[]
+  /** What was left at the end of each day so far. For days still to come, where the line will be. */
+  course: number[]
 }
 
 export function planFor(plans: Plan[], month: Month): Plan | undefined {
@@ -62,11 +69,13 @@ export function viewMonth(plan: Plan, purchases: Purchase[], today: Day, already
   let spent = alreadySpent
   let essentials = 0
   let spentToday = 0
+  const byDay: number[] = Array(days).fill(0)
   for (const p of purchases) {
     if (monthOf(p.date) !== month) continue
     byCategory[p.category] = (byCategory[p.category] ?? 0) + p.cents
     if (plan.kinds[p.category] === 'discretionary') {
       spent += p.cents
+      byDay[dayNumber(p.date) - 1] += p.cents
       if (p.date === today) spentToday += p.cents
     } else essentials += p.cents
   }
@@ -87,10 +96,21 @@ export function viewMonth(plan: Plan, purchases: Purchase[], today: Day, already
     if (quietDays > days - day) quietDays = null
   }
 
+  let running = plan.tank - alreadySpent
+  const course = byDay.map((cents, i) => {
+    running -= cents
+    return i < day ? running : plan.save + Math.round((spendable * (days - 1 - i)) / days)
+  })
+
+  // Split what was left this morning, not what is left now. Otherwise spending today's share
+  // would leave the app saying nearly the same amount is still safe today.
+  const share0 = Math.floor((left + spentToday - plan.save) / daysLeft)
+
   return {
     month, days, daysLeft, spent, left, line, margin, status,
-    safeToday: Math.max(0, Math.floor((left - plan.save) / daysLeft)),
-    quietDays, spentToday, essentials, byCategory,
+    safeToday: Math.max(0, Math.min(share0 - spentToday, left - plan.save)),
+    safeTomorrow: daysLeft > 1 ? Math.max(0, Math.floor((left - plan.save) / (daysLeft - 1))) : null,
+    quietDays, spentToday, essentials, byCategory, byDay, course,
   }
 }
 
@@ -113,16 +133,16 @@ const plural = (n: number, one: string, many = one + 's') => `${n} ${n === 1 ? o
 
 /** The words under the picture. Always says what helps next, never tells you off. */
 export function describe(view: MonthView, streak: number, format: (cents: number) => string): Message {
-  const fresh = `Fresh tank in ${plural(view.daysLeft, 'day')}`
+  const fresh = `Starts fresh in ${plural(view.daysLeft, 'day')}`
   if (view.status === 'calm') {
     if (streak >= 2) return { word: 'On track', detail: `${plural(streak, 'day')} of no spending` }
-    if (view.spent === 0) return { word: 'On track', detail: 'The tank is full' }
-    return { word: 'On track', detail: `${format(Math.floor(view.margin / 100) * 100)} above today\u2019s line` }
+    if (view.spent === 0) return { word: 'On track', detail: 'Nothing spent yet' }
+    return { word: 'On track', detail: `${format(Math.floor(view.margin / 100) * 100)} ahead of today` }
   }
   if (view.status === 'near') {
     return { word: 'Close to the line', detail: view.margin >= 0 ? 'Right on pace' : 'Take it light today' }
   }
-  if (view.left <= 0) return { word: 'Tank is empty', detail: fresh }
+  if (view.left <= 0) return { word: 'All spent', detail: fresh }
   if (view.quietDays === null) return { word: 'Below the line', detail: fresh }
   return { word: 'Below the line', detail: `${plural(view.quietDays, 'quiet day gets', 'quiet days get')} you back` }
 }

@@ -1,20 +1,20 @@
 # Money Tracker
 
-A spending tracker you can read without reading. The month's money is water in a glass tank. It starts full and drains as you spend, and a rubber band on the glass marks where the level should be today.
+A spending tracker you can read without reading. The month's money is one solid block. It shrinks as you spend, a dashed line marks where it should be today, and its color says how the month is going.
 
-It installs to a phone's home screen from the browser and works offline.
+It installs to a phone's home screen from the browser and works offline. Dark by default, with light mode in Budgets.
 
 ## How it works
 
-- **Discretionary** spending drains the tank.
-- **Essentials** have no limit. They are added up separately and never touch the tank.
-- **Coins** at the bottom are the part meant to be left over for savings.
-- **Safe to spend today** is the money left above the coins, divided by the days left, counting today.
+- The dashboard is a set of tiles. Each one grows into its own screen when tapped.
+- The big tile is the block. Open it and it splits into **types** of spending, then into **days**. It is always the same block, cut into one slice per day, so nothing ever jumps to an unrelated chart.
+- **Discretionary** spending comes out of the block. **Essentials** have no limit and never touch it.
+- **Safe to spend today** is what was left this morning above savings, shared over the days left, minus what today has already used.
 
-| Water | Word | Meaning |
+| Color | Word | Meaning |
 | --- | --- | --- |
-| Blue | On track | At least a day's money above the line, or 5% above if that is less |
-| Amber | Close to the line | Within about 5% of it |
+| Green | On track | At least a day's money above the line, or 5% above if that is less |
+| Yellow | Close to the line | Within about 5% of it |
 | Red | Below the line | More than 5% under, with how many quiet days get back to it |
 
 ## Privacy

@@ -1,14 +1,14 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { categoryName } from '../lib/categories'
 import { friendlyDay, monthName, monthOf, shiftMonth, type Day } from '../lib/dates'
 import { money } from '../lib/money'
 import type { Plan, Purchase } from '../lib/month'
 import { CategoryIcon } from './icons'
-import { Sheet } from './Sheet'
+import { Morph } from './Morph'
 
-type Props = { purchases: Purchase[]; planFor: (month: string) => Plan; today: Day; opening: Record<string, number>; onEdit: (p: Purchase) => void; onClose: () => void }
+type Props = { purchases: Purchase[]; planFor: (month: string) => Plan; today: Day; opening: Record<string, number>; from: () => HTMLElement | null; message: ReactNode; onEdit: (p: Purchase, from: () => HTMLElement | null) => void; onClose: () => void; onLeave: () => void }
 
-export function Purchases({ purchases, planFor, today, opening, onEdit, onClose }: Props) {
+export function Purchases({ purchases, planFor, today, opening, from, message, onEdit, onClose, onLeave }: Props) {
   const thisMonth = monthOf(today)
   const [month, setMonth] = useState(thisMonth)
   const plan = planFor(month)
@@ -21,8 +21,8 @@ export function Purchases({ purchases, planFor, today, opening, onEdit, onClose 
   const days = [...new Set(list.map((p) => p.date))]
 
   return (
-    <Sheet title="Purchases" onClose={onClose} tall>
-      {(close) => (
+    <Morph title="Purchases" from={from} onClose={onClose} onLeave={onLeave}>
+      {() => (<>
         <div className="scroll" tabIndex={0}>
           <div className="month-nav">
             <button type="button" disabled={month <= first} onClick={() => setMonth(shiftMonth(month, -1))} aria-label="Earlier month"><Chevron /></button>
@@ -34,7 +34,7 @@ export function Purchases({ purchases, planFor, today, opening, onEdit, onClose 
             <div><dt>Essential</dt><dd>{money(sum('essential'))}</dd></div>
           </dl>
           {days.length === 0 && (
-            <p className="blank">{month === thisMonth ? 'Nothing here yet. Close this and tap the big + after your next purchase.' : 'No purchases saved for this month.'}</p>
+            <p className="blank">{month === thisMonth ? 'Nothing here yet. Close this and tap Add a purchase after your next purchase.' : 'No purchases saved for this month.'}</p>
           )}
           {days.map((day) => (
             <section key={day} className="day">
@@ -42,7 +42,7 @@ export function Purchases({ purchases, planFor, today, opening, onEdit, onClose 
               <ul>
                 {list.filter((p) => p.date === day).map((p) => (
                   <li key={p.id}>
-                    <button type="button" onClick={() => close(() => onEdit(p))}>
+                    <button type="button" onClick={(e) => { const el = e.currentTarget; onEdit(p, () => el) }}>
                       <CategoryIcon id={p.category} size={22} />
                       <span className="what">
                         {p.place || categoryName(p.category)}
@@ -58,8 +58,9 @@ export function Purchases({ purchases, planFor, today, opening, onEdit, onClose 
           {before > 0 && <p className="blank">Plus {money(before)} you had already spent before setting up the app.</p>}
           {days.length > 0 && <p className="blank">Tap a purchase to change or delete it.</p>}
         </div>
-      )}
-    </Sheet>
+        {message}
+      </>)}
+    </Morph>
   )
 }
 

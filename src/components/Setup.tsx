@@ -2,9 +2,9 @@ import { useState } from 'react'
 import { defaultKinds } from '../lib/categories'
 import { monthName, monthOf, type Day } from '../lib/dates'
 import { money, parseCents } from '../lib/money'
-import { viewMonth, type Plan } from '../lib/month'
+import { describe, viewMonth, type Plan } from '../lib/month'
 import { BudgetForm, MoneyInput, readDraft, type Draft } from './BudgetForm'
-import { Tank } from './Tank'
+import { Block } from './Block'
 
 type Props = { today: Day; onDone: (plan: Plan, alreadySpent: number) => Promise<boolean> }
 
@@ -21,12 +21,13 @@ export function Setup({ today, onDone }: Props) {
   return (
     <main className="setup">
       <div className="setup-scene">
-        <Tank quiet tank={tank} left={Math.max(0, tank - spent)} save={save} line={preview?.line} status={preview?.status ?? 'calm'}
-          label={preview ? `Preview of your tank with ${money(preview.left)} in it` : 'Preview of your tank, empty for now'} />
+        <div className="tile t-main">
+          <Block tank={tank || 1} left={tank ? Math.max(0, tank - spent) : 0} line={preview?.line} status={preview?.status ?? 'calm'} words={preview ? describe(preview, 0, money) : { word: 'Your month', detail: 'Type an amount to fill it' }} />
+        </div>
       </div>
       <div className="setup-form">
-        <h1>Fill your tank</h1>
-        <p className="lead">It starts full every month and drains as you spend. Stay above the line and you&rsquo;re good.</p>
+        <h1>Set up your month</h1>
+        <p className="lead">Your money is one solid block. It shrinks as you spend, and the dashed line is where it should be today.</p>
         <BudgetForm draft={draft} onChange={(d) => { setDraft(d); setProblem('') }}>
           <div className="field">
             <div>
@@ -54,7 +55,7 @@ export function InstallFirst({ onSkip }: { onSkip: () => void }) {
   return (
     <main className="setup">
       <div className="setup-scene">
-        <Tank tank={7} left={5} save={1} status="calm" label="A glass tank most of the way full" bare />
+        <div className="tile t-main"><Block tank={62000} left={41000} line={31000} status="calm" words={{ word: 'On track', detail: 'This is an example' }} /></div>
       </div>
       <div className="setup-form install">
         <h1>Put it on your home screen</h1>
@@ -71,13 +72,13 @@ export function InstallFirst({ onSkip }: { onSkip: () => void }) {
 }
 
 const ShareIcon = () => (
-  <svg viewBox="0 0 28 28" width="34" height="34" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+  <svg viewBox="0 0 28 28" width="34" height="34" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
     <path d="M9.5 11H7a2 2 0 0 0-2 2v9.5a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V13a2 2 0 0 0-2-2h-2.5M14 17.5V3.5M9.8 7.5L14 3.3l4.2 4.2" />
   </svg>
 )
 const PlusIcon = () => (
-  <svg viewBox="0 0 28 28" width="34" height="34" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
+  <svg viewBox="0 0 28 28" width="34" height="34" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round">
     <rect x="4" y="4" width="20" height="20" rx="5" /><path d="M14 9.5v9M9.5 14h9" />
   </svg>
 )
-const AppIcon = () => <img src={`${import.meta.env.BASE_URL}favicon.svg`} width="34" height="34" alt="" />
+const AppIcon = () => <img src={`${import.meta.env.BASE_URL}icon-192.png`} width="34" height="34" alt="" />

@@ -1,18 +1,22 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { BlockScreen, type BlockView } from './components/BlockScreen'
 import { Budgets } from './components/Budgets'
-import { StatusIcon } from './components/icons'
+import { Home, type TileName } from './components/Home'
+import { NOT_SAVED } from './components/Morph'
+import { EssentialsPage, SafePage, SavingsPage } from './components/Pages'
 import { Purchases } from './components/Purchases'
 import { QuickAdd } from './components/QuickAdd'
 import { InstallFirst, Setup } from './components/Setup'
-import { NOT_SAVED } from './components/Sheet'
-import { Tank } from './components/Tank'
 import { categoryName } from './lib/categories'
-import { monthName, toDay, type Day } from './lib/dates'
+import { toDay, type Day } from './lib/dates'
 import { askToKeepData, deletePurchase, loadAll, savePlan, savePurchase, saveSetup, type Everything } from './lib/db'
 import { money } from './lib/money'
 import { describe, planFor, quietStreak, viewMonth, type Plan, type Purchase } from './lib/month'
 
-type Screen = { name: 'home' | 'add' | 'budgets' | 'purchases' } | { name: 'edit'; purchase: Purchase }
+type From = () => HTMLElement | null
+/** One screen can be open over the dashboard, and adding or editing can open over that. */
+type Screen = { name: 'block'; start: BlockView } | { name: 'safe' | 'essentials' | 'savings' | 'purchases' | 'budgets'; from: From }
+type Entry = { from: From; editing?: Purchase }
 type Toast = { text: string; undo?: () => void; key: number }
 
 /** Today's date, kept right when the app is left open past midnight or reopened days later. */
@@ -40,7 +44,12 @@ export function App() {
   const [data, setData] = useState<Everything | null>(null)
   const [broken, setBroken] = useState(false)
   const [skipInstall, setSkipInstall] = useState(false)
-  const [screen, setScreen] = useState<Screen>({ name: 'home' })
+  const [screen, setScreen] = useState<Screen | null>(null)
+  const [entry, setEntry] = useState<Entry | null>(null)
+  // True from the moment something opens until the moment it starts to close.
+  const [behind, setBehind] = useState(false)
+  const [source, setSource] = useState<TileName | null>(null)
+  const main = useRef<HTMLButtonElement>(null)
   const [toast, setToast] = useState<Toast | null>(null)
   const toastKey = useRef(0)
 
@@ -57,7 +66,11 @@ export function App() {
   }, [toast])
 
   const say = (text: string, undo?: () => void) => setToast({ text, undo, key: ++toastKey.current })
-  const home = useCallback(() => setScreen({ name: 'home' }), [])
+  const forward = useCallback(() => setBehind(false), [])
+  const stay = useCallback(() => {}, [])
+  const closeScreen = useCallback(() => { setScreen(null); setSource(null) }, [])
+  const closeEntry = useCallback(() => setEntry(null), [])
+  const mainTile = useCallback(() => main.current, [])
 
   /** Runs a save and says so plainly if the phone refuses it. */
   async function attempt(work: () => Promise<unknown>): Promise<boolean> {
@@ -127,51 +140,49 @@ export function App() {
   }
 
   const words = describe(view, quietStreak(plan, data.purchases, today, data.startedOn ?? today), money)
-  const [safeDollars, safeCents] = money(view.safeToday, { alwaysCents: true }).split('.')
+
+  function show(next: Screen, tile: TileName | null) {
+    setToast(null)
+    setSource(tile)
+    setScreen(next)
+    setBehind(true)
+  }
+  function openEntry(next: Entry) {
+    setToast(null)
+    setEntry(next)
+    setBehind(true)
+  }
+  const page = { plan, view, onClose: closeScreen, onLeave: forward }
+  // An open screen covers everything outside it, so the message has to sit inside whichever is showing.
+  const message = <ToastBar toast={toast} onDone={() => setToast(null)} />
 
   return (
     <>
-      <main className={`home is-${view.status}`}>
-        <div className="wall" aria-hidden="true"><i /><i /></div>
-        <header>
-          <StatusIcon status={view.status} />
-          <div className="say">
-            <h1>{words.word}</h1>
-            <p>{words.detail}</p>
-          </div>
-          <p className="month"><b>{monthName(view.month)}</b>{view.daysLeft === 1 ? 'Last day' : `${view.daysLeft} days left`}</p>
-        </header>
-        <Tank tank={plan.tank} left={view.left} save={plan.save} line={view.line} status={view.status}
-          label={`${words.word}. ${money(Math.max(0, view.left))} left of ${money(plan.tank)}. Today\u2019s line is ${money(view.line)}.`} />
-        <section className="sill">
-          <ToastBar toast={toast} onDone={() => setToast(null)} />
-          <div className="numbers">
-            <p className="safe"><strong>{safeDollars}<sup>.{safeCents}</sup></strong>safe to spend today</p>
-            <p className="ess"><strong>{money(Math.round(view.essentials / 100) * 100)}</strong>on essentials</p>
-          </div>
-          <nav>
-            <button type="button" className="tab" onClick={() => setScreen({ name: 'purchases' })}>
-              <svg viewBox="0 0 28 28" width="28" height="28" aria-hidden="true"><path d="M3 5.5A1.5 1.5 0 0 1 4.5 4h3A1.5 1.5 0 0 1 9 5.5v2A1.5 1.5 0 0 1 7.5 9h-3A1.5 1.5 0 0 1 3 7.5zm0 7A1.5 1.5 0 0 1 4.5 11h3A1.5 1.5 0 0 1 9 12.5v2A1.5 1.5 0 0 1 7.5 16h-3A1.5 1.5 0 0 1 3 14.5zm0 7A1.5 1.5 0 0 1 4.5 18h3A1.5 1.5 0 0 1 9 19.5v2A1.5 1.5 0 0 1 7.5 23h-3A1.5 1.5 0 0 1 3 21.5zM12 5h13v3H12zm0 7h10v3H12zm0 7h13v3H12z" fill="currentColor" /></svg>
-              Purchases
-            </button>
-            <button type="button" className="plus" aria-label="Add a purchase" onClick={() => { setToast(null); setScreen({ name: 'add' }) }}>
-              <svg viewBox="0 0 40 40" width="40" height="40" aria-hidden="true"><path d="M20 6v28M6 20h28" stroke="currentColor" strokeWidth="5" strokeLinecap="round" /></svg>
-            </button>
-            <button type="button" className="tab" onClick={() => setScreen({ name: 'budgets' })}>
-              <svg viewBox="0 0 28 28" width="28" height="28" aria-hidden="true"><path d="M3 3h6.5v2H9v16.3a2.75 2.75 0 0 1-5.5 0V5H3zm2.5 2v6H7V5zM10.75 3h6.5v2h-.5v16.3a2.75 2.75 0 0 1-5.5 0V5h-.5zm2.5 2v10h1.5V5zM18.5 3H25v2h-.5v16.3a2.75 2.75 0 0 1-5.5 0V5h-.5zM21 5v3h1.5V5z" fill="currentColor" fillRule="evenodd" /></svg>
-              Budgets
-            </button>
-          </nav>
-        </section>
-      </main>
-      {(screen.name === 'add' || screen.name === 'edit') && (
-        <QuickAdd plan={plan} view={view} today={today} editing={screen.name === 'edit' ? screen.purchase : undefined}
-          onSave={(p) => attempt(() => savePurchase(p))} onSaved={saved} onDelete={remove} onClose={home} />
+      <Home plan={plan} view={view} words={words} behind={behind} source={source} main={main}
+        onTile={(name, el) => {
+          if (name === 'main') show({ name: 'block', start: 0 }, 'main')
+          else if (name === 'types') show({ name: 'block', start: 1 }, 'main')
+          else if (name === 'days') show({ name: 'block', start: 2 }, 'main')
+          else show({ name, from: () => el }, name)
+        }}
+        onDock={(name, el) => (name === 'add' ? openEntry({ from: () => el }) : show({ name, from: () => el }, null))}
+      />
+      {screen?.name !== 'block' && screen?.name !== 'purchases' && message}
+      {screen?.name === 'block' && (
+        <BlockScreen start={screen.start} plan={plan} view={view} words={words} purchases={data.purchases} today={today} tile={mainTile} message={message}
+          onAdd={(from) => openEntry({ from })} onEdit={(editing, from) => openEntry({ editing, from })} onLeave={forward} onClose={closeScreen} />
       )}
-      {screen.name === 'budgets' && <Budgets plan={plan} view={view} onSave={changePlan} onClose={home} />}
-      {screen.name === 'purchases' && (
-        <Purchases purchases={data.purchases} opening={data.opening} planFor={(m) => planFor(data.plans, m) ?? plan} today={today}
-          onEdit={(purchase) => setScreen({ name: 'edit', purchase })} onClose={home} />
+      {screen?.name === 'safe' && <SafePage {...page} from={screen.from} />}
+      {screen?.name === 'essentials' && <EssentialsPage {...page} from={screen.from} />}
+      {screen?.name === 'savings' && <SavingsPage {...page} from={screen.from} />}
+      {screen?.name === 'budgets' && <Budgets plan={plan} from={screen.from} onSave={changePlan} onClose={closeScreen} onLeave={forward} />}
+      {screen?.name === 'purchases' && (
+        <Purchases purchases={data.purchases} opening={data.opening} planFor={(m) => planFor(data.plans, m) ?? plan} today={today} from={screen.from} message={message}
+          onEdit={(editing, from) => openEntry({ editing, from })} onClose={closeScreen} onLeave={forward} />
+      )}
+      {entry && (
+        <QuickAdd plan={plan} view={view} today={today} editing={entry.editing} from={entry.from}
+          onSave={(p) => attempt(() => savePurchase(p))} onSaved={saved} onDelete={remove} onClose={closeEntry} onLeave={screen ? stay : forward} />
       )}
     </>
   )

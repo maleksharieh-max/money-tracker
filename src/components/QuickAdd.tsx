@@ -1,25 +1,32 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { CATEGORIES, type CategoryId } from '../lib/categories'
 import { friendlyDay, type Day } from '../lib/dates'
 import { centsToInput, money, parseCents, pressKey } from '../lib/money'
 import type { MonthView, Plan, Purchase } from '../lib/month'
+import { wholeDollars } from './Block'
 import { CategoryIcon } from './icons'
-import { NOT_SAVED, Sheet } from './Sheet'
+import { toneVar } from './Home'
+import { columnsFor } from '../lib/blocks'
+import { Morph, NOT_SAVED } from './Morph'
 
 type Props = {
   plan: Plan
   view: MonthView
   today: Day
   editing?: Purchase
+  from: () => HTMLElement | null
   onSave: (p: Purchase) => Promise<boolean>
   onSaved: (p: Purchase, isNew: boolean) => void
   onDelete: (p: Purchase) => Promise<boolean>
   onClose: () => void
+  onLeave: () => void
 }
 
+const step = (i: number) => ({ '--i': i }) as CSSProperties
 const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', 'back']
 
-export function QuickAdd({ plan, view, today, editing, onSave, onSaved, onDelete, onClose }: Props) {
+export function QuickAdd({ plan, view, today, editing, from, onSave, onSaved, onDelete, onClose, onLeave }: Props) {
+  const columns = columnsFor(plan, view)
   const [amount, setAmount] = useState(editing ? centsToInput(editing.cents) : '')
   const [category, setCategory] = useState<CategoryId | null>(editing?.category ?? null)
   const [date, setDate] = useState<Day>(editing?.date ?? today)
@@ -66,15 +73,15 @@ export function QuickAdd({ plan, view, today, editing, onSave, onSaved, onDelete
   }
 
   const groups = [
-    { kind: 'discretionary', title: 'Discretionary', hint: 'Comes out of the tank' },
+    { kind: 'discretionary', title: 'Discretionary', hint: 'Comes out of your block' },
     { kind: 'essential', title: 'Essential', hint: 'No limit' },
   ] as const
 
   return (
-    <Sheet title={editing ? 'Edit purchase' : 'Add a purchase'} onClose={onClose} hideTitle={!editing}>
+    <Morph title={editing ? 'Edit purchase' : 'Add a purchase'} from={from} round={!editing} hideTitle={!editing} className="is-add" onClose={onClose} onLeave={onLeave}>
       {(close) => (
-        <div className="add">
-          <div className="add-top">
+        <div className="scroll add">
+          <div className="add-top pop" style={step(0)}>
             <output className={`amount${amount ? '' : ' is-blank'}${nudge && !cents ? ' is-nudged' : ''}`} aria-label={`Amount ${money(cents)}`} aria-live="polite">
               <span className="dollar">$</span>
               {amount || '0'}
@@ -87,42 +94,41 @@ export function QuickAdd({ plan, view, today, editing, onSave, onSaved, onDelete
 
           {failed && <p className="problem" role="alert">{NOT_SAVED}</p>}
 
-          <div className="keys">
+          <div className="keys pop" style={step(1)}>
             {KEYS.map((k) => (
               <button key={k} type="button" onClick={() => { setNudge(false); setAmount((a) => pressKey(a, k)) }} aria-label={k === 'back' ? 'Delete last digit' : k === '.' ? 'Decimal point' : k}>
                 {k === 'back' ? (
                   <svg viewBox="0 0 28 20" width="28" height="20" aria-hidden="true">
                     <path d="M9.5 1H25a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H9.5a2 2 0 0 1-1.5-.7L1 10l7-8.3A2 2 0 0 1 9.5 1z" fill="currentColor" opacity=".9" />
-                    <path d="M13.5 6.5l7 7m0-7l-7 7" stroke="var(--key)" strokeWidth="2.2" strokeLinecap="round" />
+                    <path d="M13.5 6.5l7 7m0-7l-7 7" stroke="var(--ground)" strokeWidth="2.2" strokeLinecap="round" />
                   </svg>
                 ) : k}
               </button>
             ))}
           </div>
 
-          {groups.map((g) => (
-            <fieldset key={g.kind} className={`pick is-${g.kind}`}>
+          {groups.map((g, gi) => (
+            <fieldset key={g.kind} className={`pick is-${g.kind} pop`} style={step(2 + gi)}>
               <legend>
                 {g.title} <span>{g.hint}</span>
               </legend>
               <div className="pick-grid">
                 {CATEGORIES.filter((c) => plan.kinds[c.id] === g.kind).map((c) => {
-                  const limit = plan.limits[c.id]
-                  const room = limit ? limit - (view.byCategory[c.id] ?? 0) : null
+                  const col = columns.find((x) => x.id === c.id)
+                  const share = col?.limit ? Math.max(0, Math.min(1, col.rest / col.limit)) : 0
                   return (
                     <button
                       key={c.id}
                       type="button"
                       className={category === c.id ? 'is-on' : undefined}
+                      style={col && ({ ...toneVar(col.status), '--share': share } as CSSProperties)}
                       aria-pressed={editing ? category === c.id : undefined}
                       onClick={() => (editing ? setCategory(c.id) : void save(c.id, close))}
                     >
-                      <CategoryIcon id={c.id} size={g.kind === 'essential' ? 20 : 26} />
+                      <CategoryIcon id={c.id} size={g.kind === 'essential' ? 19 : 24} />
                       <span>
                         {c.name}
-                        {g.kind === 'discretionary' && room !== null && (
-                          <small>{room > 0 ? `${money(Math.floor(room / 100) * 100)} left` : 'Limit reached'}</small>
-                        )}
+                        {col?.limit && <small>{col.rest > 0 ? `${wholeDollars(col.rest)} left` : 'Limit reached'}</small>}
                       </span>
                     </button>
                   )
@@ -137,7 +143,7 @@ export function QuickAdd({ plan, view, today, editing, onSave, onSaved, onDelete
               <label>Note<input value={note} onChange={(e) => setNote(e.target.value)} maxLength={120} autoComplete="off" enterKeyHint="done" /></label>
             </div>
           ) : (
-            <button type="button" className="text-button" onClick={() => setMore(true)}>Add a place or note first</button>
+            <button type="button" className="text-button pop" style={step(4)} onClick={() => setMore(true)}>Add a place or note first</button>
           )}
 
           {editing && (
@@ -149,6 +155,6 @@ export function QuickAdd({ plan, view, today, editing, onSave, onSaved, onDelete
           <p className="sr-only" role="status">{nudge && !cents ? 'Type an amount first, then tap a category.' : ''}</p>
         </div>
       )}
-    </Sheet>
+    </Morph>
   )
 }

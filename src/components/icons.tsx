@@ -33,29 +33,51 @@ export function CategoryIcon({ id, size = 24 }: { id: CategoryId; size?: number 
   )
 }
 
-/** Three different outlines, so the state reads without color: a drop with a check, a level, a drop falling. */
+/** Three different shapes, so the state never depends on color: a round check, a level bar, an arrow. */
 export function StatusIcon({ status }: { status: Status }) {
   return (
-    <svg className="status-icon" viewBox="0 0 40 40" aria-hidden="true">
+    <svg className="status-icon" viewBox="0 0 26 26" width="26" height="26" aria-hidden="true">
       {status === 'calm' && (
         <>
-          <path className="badge" d="M20 2C27 11 34 17.5 34 25a14 14 0 0 1-28 0C6 17.5 13 11 20 2z" />
-          <path className="mark" d="M13.5 25.5l4.7 4.7 8.6-9.2" />
+          <circle className="badge" cx="13" cy="13" r="12" />
+          <path className="mark" d="M7.5 13.5l4 4 7-8" />
         </>
       )}
       {status === 'near' && (
         <>
-          <rect className="badge" x="2" y="7" width="36" height="26" rx="7" />
-          <path className="mark" d="M9 20c2.8-4 5.2-4 7.5-.2s4.7 3.9 7.2 0 4.7-3.8 7.3 0" />
+          <rect className="badge" x="1" y="4" width="24" height="18" rx="6" />
+          <path className="mark" d="M7.5 13h11" />
         </>
       )}
       {status === 'low' && (
         <>
-          <path className="badge" d="M17 3.5h6a4 4 0 0 1 4 4V18h6.5a2 2 0 0 1 1.5 3.3L21.5 36.8a2 2 0 0 1-3 0L5 21.3A2 2 0 0 1 6.5 18H13V7.5a4 4 0 0 1 4-4z" />
-          <path className="mark" d="M20 10v11" />
-          <path className="mark" d="M20 27.5v.1" />
+          <path className="badge" d="M13 25L1.5 11.5H8V1h10v10.5h6.5z" />
+          <path className="mark" d="M13 6v8.5" />
         </>
       )}
     </svg>
   )
 }
+
+export const Cross = () => (
+  <svg viewBox="0 0 22 22" width="22" height="22" aria-hidden="true">
+    <path d="M4.5 4.5l13 13M17.5 4.5l-13 13" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round" />
+  </svg>
+)
+export const Plus = ({ size = 28 }: { size?: number }) => (
+  <svg viewBox="0 0 28 28" width={size} height={size} aria-hidden="true">
+    <path d="M14 4v20M4 14h20" stroke="currentColor" strokeWidth="3.6" strokeLinecap="round" />
+  </svg>
+)
+export const ListIcon = () => (
+  <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true">
+    <path d="M3 4.5h4.5V9H3zm7.5.8H21v2.9H10.5zM3 9.8h4.5v4.400H3zm7.5.8H18v2.9h-7.5zM3 15h4.5v4.5H3zm7.5.8H21v2.9H10.5z" fill="currentColor" />
+  </svg>
+)
+/** Two sliders, for budgets. */
+export const SlidersIcon = () => (
+  <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" stroke="currentColor" strokeLinecap="round">
+    <path d="M7 3.5v17M17 3.5v17" strokeWidth="2.8" opacity=".45" />
+    <path d="M3.8 15h6.400M13.8 8.5h6.400" strokeWidth="4.6" />
+  </svg>
+)

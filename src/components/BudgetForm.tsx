@@ -24,7 +24,7 @@ export function readDraft(d: Draft): { tank: number; save: number; limits: Plan[
   const save = d.save.trim() ? parseCents(d.save) : 0
   if (!tank) return { problem: 'Type how much discretionary money you get each month.' }
   if (save === null) return { problem: 'The savings amount needs to be a number.' }
-  if (save >= tank) return { problem: 'Savings has to be smaller than the tank, or there is nothing to spend.' }
+  if (save >= tank) return { problem: 'Savings has to be smaller than your discretionary money, or there is nothing to spend.' }
   const limits: Plan['limits'] = {}
   for (const c of CATEGORIES) {
     if (d.kinds[c.id] !== 'discretionary') continue
@@ -59,14 +59,14 @@ export function BudgetForm({ draft, onChange, children }: { draft: Draft; onChan
       <div className="field">
         <div>
           <strong>Discretionary money</strong>
-          <p>Fills the tank on the 1st of every month.</p>
+          <p>A fresh block on the 1st of every month.</p>
         </div>
         <MoneyInput big label="Discretionary money each month" value={draft.tank} onChange={(v) => onChange({ ...draft, tank: v })} />
       </div>
       <div className="field">
         <div>
           <strong>Keep for savings</strong>
-          <p>Part of the tank. It sits at the bottom as coins.</p>
+          <p>Part of that money. Try to have this much left at the end.</p>
         </div>
         <MoneyInput big label="Keep for savings each month" value={draft.save} onChange={(v) => onChange({ ...draft, save: v })} />
       </div>
@@ -88,7 +88,7 @@ export function BudgetForm({ draft, onChange, children }: { draft: Draft; onChan
       {sorting ? (
         <>
           <h3>Discretionary or essential</h3>
-          <p className="hint">Essentials have no limit and never touch the tank.</p>
+          <p className="hint">Essentials have no limit and never come out of your block.</p>
           {CATEGORIES.map((c) => {
             const essential = draft.kinds[c.id] === 'essential'
             return (
@@ -96,7 +96,7 @@ export function BudgetForm({ draft, onChange, children }: { draft: Draft; onChan
                 <CategoryIcon id={c.id} />
                 <span>{c.name}</span>
                 <button type="button" role="switch" aria-checked={essential} aria-label={`${c.name} is essential`} className="side" onClick={() => onChange({ ...draft, kinds: { ...draft.kinds, [c.id]: essential ? 'discretionary' : 'essential' } })}>
-                  <span className={essential ? undefined : 'is-on'}>Tank</span>
+                  <span className={essential ? undefined : 'is-on'}>Choice</span>
                   <span className={essential ? 'is-on' : undefined}>Essential</span>
                 </button>
               </div>

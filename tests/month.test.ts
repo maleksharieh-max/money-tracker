@@ -113,8 +113,31 @@ group('safe to spend today', () => {
   it('rounds down so it never promises a cent too much', () => {
     expect(viewMonth(plan, [buy(50000, '2030-04-02')], '2030-04-28').safeToday).toBe(3333)
   })
+  it('goes down as today is spent, and stays at zero once the share is used', () => {
+    const at = (cents: number) => viewMonth(plan, [buy(30000, '2030-04-02'), ...(cents ? [buy(cents, '2030-04-21')] : [])], '2030-04-21')
+    expect(at(0).safeToday).toBe(3000)
+    expect(at(1000).safeToday).toBe(2000)
+    expect(at(3000).safeToday).toBe(0)
+    expect(at(4500).safeToday).toBe(0)
+    expect(at(3000).safeTomorrow).toBe(3000) // sticking to the share keeps tomorrow the same
+    expect(at(4500).safeTomorrow).toBe(2833)
+  })
+  it('has no tomorrow on the last day', () => {
+    expect(viewMonth(plan, [], '2030-04-30').safeTomorrow).toBeNull()
+  })
   it('stops at zero', () => {
     expect(viewMonth(plan, [buy(90000, '2030-04-02')], '2030-04-10').safeToday).toBe(0)
+  })
+})
+
+group('the days view', () => {
+  it('shows what was left each day, then where the line will go', () => {
+    const v = viewMonth(plan, [buy(1000, '2030-04-02'), buy(500, '2030-04-02'), buy(700, '2030-04-04'), buy(9900, '2030-04-04', 'transit')], '2030-04-05', 2000)
+    expect(v.byDay).toHaveLength(30)
+    expect(v.byDay.slice(0, 5)).toEqual([0, 1500, 0, 700, 0])
+    expect(v.course.slice(0, 5)).toEqual([67000, 65500, 65500, 64800, 64800])
+    expect(v.course[4]).toBe(v.left)
+    expect(v.course.at(-1)).toBe(plan.save)
   })
 })
 
