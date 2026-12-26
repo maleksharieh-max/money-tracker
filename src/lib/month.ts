@@ -142,7 +142,10 @@ export function describe(view: MonthView, streak: number, format: (cents: number
   if (view.status === 'near') {
     return { word: 'Close to the line', detail: view.margin >= 0 ? 'Right on pace' : 'Take it light today' }
   }
-  if (view.left <= 0) return { word: 'All spent', detail: fresh }
+  if (view.left <= 0) {
+    const past = view.left < 0 ? `${format(-view.left)} past, fresh start in ${plural(view.daysLeft, 'day')}` : fresh
+    return { word: 'All spent', detail: past }
+  }
   if (view.quietDays === null) return { word: 'Below the line', detail: fresh }
   return { word: 'Below the line', detail: `${plural(view.quietDays, 'quiet day gets', 'quiet days get')} you back` }
 }

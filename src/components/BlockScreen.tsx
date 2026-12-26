@@ -277,7 +277,7 @@ export function BlockScreen({ start, plan, view, words, purchases, today, tile, 
   const that = purchases.filter((p) => p.date === date).sort((a, b) => b.createdAt - a.createdAt)
   const limited = columns.some((c) => c.limit)
 
-  const number = <>{wholeDollars(view.left)}<small>left this month</small></>
+  const number = <>{wholeDollars(Math.max(0, view.left))}<small>left this month</small></>
   const more = (
     <>
       <span><b>{money(view.safeToday, { alwaysCents: true })}</b>safe to spend today</span>
@@ -298,7 +298,7 @@ export function BlockScreen({ start, plan, view, words, purchases, today, tile, 
           <div className="bs-number">{number}</div>
           <div className="bs-more">{more}</div>
         </div>
-        <span className="bs-probe" aria-hidden="true">{wholeDollars(view.left)}</span>
+        <span className="bs-probe" aria-hidden="true">{wholeDollars(Math.max(0, view.left))}</span>
 
         <div aria-hidden={tab !== 1}>
           {columns.map((c) => (
@@ -312,7 +312,7 @@ export function BlockScreen({ start, plan, view, words, purchases, today, tile, 
         <p className="sr-only">{tab === 1 && !limited ? 'Set limits in Budgets to see a column for each type.' : ''}</p>
 
         <div className="bs-day" aria-live="polite" aria-hidden={tab !== 2}>
-          <b>{wholeDollars(view.course[picked])}</b>
+          <b>{wholeDollars(Math.max(0, view.course[picked]))}</b>
           <span>{future ? `is the pace for ${dayName}` : `left ${date === today ? 'today' : `after ${dayName}`}, ${view.byDay[picked] ? `${money(view.byDay[picked])} spent` : 'nothing spent'}`}</span>
         </div>
         <div className="bs-axis" aria-hidden="true"><span>1</span><i style={{ left: `calc(${PAD}px + (100% - ${PAD * 2}px) * ${(picked + 0.5) / view.days})` }} /><span>{view.days}</span></div>

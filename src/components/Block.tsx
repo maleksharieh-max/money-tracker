@@ -48,7 +48,7 @@ export function Block({ tank, left, line, status, words, when }: Props) {
   const face = (
     <>
       {line !== undefined && tank > 0 && <span className="block-line" style={{ top: from(line / tank) }} />}
-      <span className="block-number" data-number>{wholeDollars(rolling)}<small>left</small></span>
+      <span className="block-number" data-number>{wholeDollars(Math.max(0, rolling))}<small>left</small></span>
     </>
   )
 

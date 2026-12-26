@@ -76,11 +76,13 @@ export function SavingsPage({ plan, view, ...morph }: Props) {
               ? 'You haven\u2019t set an amount to save. You can add one in Budgets.'
               : full >= 1
                 ? `Your ${money(plan.save)} for this month is safe. Whatever else is left on the last day goes with it.`
-                : `Part of this month\u2019s ${money(plan.save)} has been used. A few quiet days protects the rest.`}
+                : saving > 0
+                  ? `Part of this month\u2019s ${money(plan.save)} has been used. A few quiet days will protect the rest.`
+                  : `This month\u2019s ${money(plan.save)} went to other things. Next month is a fresh start.`}
           </p>
           <div className="save-stack at-end pop" style={step(2)} aria-hidden="true">
             <span className="save-extra" style={{ flexGrow: Math.max(0.0001, extra) }}><b>{wholeDollars(extra)}</b> still to spend</span>
-            <span className="save-core" style={{ flexGrow: Math.max(plan.save, 1) }}><b>{wholeDollars(saving)}</b> to save</span>
+            <span className="save-core" style={{ flexGrow: Math.max(plan.save, 1), '--full': full } as CSSProperties} data-low={full < 0.3 ? '' : undefined}><b>{wholeDollars(saving)}</b> to save</span>
           </div>
         </div>
       )}
