@@ -403,6 +403,7 @@ test('older months stay out unless they are asked for', async ({ page }) => {
   await page.getByLabel('Your monthly limit').fill('620')
   await page.getByRole('button', { name: 'May 1', exact: true }).click()
   await page.getByRole('button', { name: 'Start on May 1' }).click()
+  await expect(page.locator('.top')).toContainText('Starts May 1') // saved
   await page.clock.setSystemTime(new Date('2030-05-03T12:00:00-04:00'))
   await page.reload()
   const card = await open(page, /Card purchases/, 'Card purchases')
