@@ -16,8 +16,6 @@ export type Purchase = {
   /** The bank row or Apple Pay line this came from, so the same one is never added twice. */
   bank?: string
   tap?: string
-  /** The bank or Wallet notification it was also heard from. */
-  alert?: string
 }
 
 /** The budget as it stood from `month` onward. Old months keep the plan they had. */

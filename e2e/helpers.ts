@@ -1,4 +1,4 @@
-import { expect, type Page } from '@playwright/test'
+import { expect, type Locator, type Page } from '@playwright/test'
 
 export async function skipInstallNote(page: Page) {
   await page.getByRole('button', { name: 'Use it in Safari instead' }).click()
@@ -44,3 +44,8 @@ export const bank = (...rows: [string, string, string][]) => ({
   mimeType: 'text/csv',
   buffer: Buffer.from(['"Account Type","Account Number","Transaction Date","Cheque Number","Description 1","Description 2","CAD$","USD$"', ...rows.map(([d, t, a]) => `Visa,9999000011112222,${d},,"${t}",,"${a}",`)].join('\r\n')),
 })
+
+/** The first file button on the page. All of them take either kind of file. */
+export const pick = (on: Page | Locator) => on.locator('input[type=file]').first()
+/** What the iPhone's shortcut writes. */
+export const list = (...lines: string[]) => ({ name: 'money.txt', mimeType: 'text/plain', buffer: Buffer.from(lines.join('\n') + '\n') })

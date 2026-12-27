@@ -9,17 +9,9 @@ export default defineConfig({
   workers: 2,
   reporter: 'list',
   use: { baseURL: 'http://localhost:4173/money-tracker/', ...iphone, timezoneId: 'America/Toronto', locale: 'en-CA' },
-  webServer: [
-    { command: 'npm run preview', url: 'http://localhost:4173/money-tracker/', reuseExistingServer: true },
-    // The real relay, in Cloudflare's own engine, on this computer.
-    { command: 'npm --prefix relay run dev', url: 'https://localhost:8787/', ignoreHTTPSErrors: true, reuseExistingServer: true, timeout: 120_000 },
-  ],
+  webServer: { command: 'npm run preview', url: 'http://localhost:4173/money-tracker/', reuseExistingServer: true },
   projects: [
-    { name: 'chromium', use: { browserName: 'chromium', launchOptions: {
-      executablePath: process.env.CHROME_PATH || undefined,
-      // Any workers.dev address in a test lands on the relay above.
-      args: ['--host-resolver-rules=MAP *.workers.dev 127.0.0.1:8787', '--ignore-certificate-errors', '--no-proxy-server'],
-    } } },
+    { name: 'chromium', use: { browserName: 'chromium', launchOptions: { executablePath: process.env.CHROME_PATH || undefined } } },
     { name: 'safari-engine', use: { browserName: 'webkit' } },
   ],
 })

@@ -1,7 +1,8 @@
 import 'fake-indexeddb/auto'
 import { describe, expect, it } from 'vitest'
 import { loadAll, saveImport, savePurchase, saveSorted, undoImport } from '../src/lib/db'
-import { bankDay, compare, monthTotals, phoneDay, readFile, settle, signedCents, splitCsv, toSort, type Match } from '../src/lib/intake'
+import { bankDay, compare, monthTotals, phoneDay, readFile, settle, splitCsv, toSort, type Match } from '../src/lib/intake'
+import { signedCents } from '../src/lib/money'
 import type { Purchase } from '../src/lib/month'
 import { readPlace } from '../src/lib/places'
 
@@ -103,7 +104,7 @@ describe('Apple Pay list', () => {
     const f = readFile('Starbucks | $6.40 | Apr 9, 2030 at 7:05 PM\nBlue Door | CA$12.00 | Apr 10, 2030 at 9:00 AM\n | | Apr 10, 2030\n')!
     expect(f.kind).toBe('tap')
     expect(f.rows.map((r) => [r.place, r.cents, r.date, r.category])).toEqual([['Starbucks', 640, '2030-04-09', 'eating'], ['Blue Door', 1200, '2030-04-10', null]])
-    expect(f.skipped).toBe(1)
+    expect([f.skipped, f.blank]).toEqual([0, 1])
   })
 })
 

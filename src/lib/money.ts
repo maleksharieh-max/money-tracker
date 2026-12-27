@@ -12,6 +12,17 @@ export function parseCents(text: string): number | null {
   return Number.isSafeInteger(total) ? total : null
 }
 
+/** "-12.34" becomes -1234. Reads digits as text, so no decimals are ever rounded. */
+export function signedCents(text: string): number | null {
+  const t = text.replace(/[^\d.,()\-\u2212]/g, '')
+  if (!t) return null
+  const minus = /^[(\-\u2212]/.test(t) || /-$/.test(t)
+  let digits = t.replace(/[()\-\u2212]/g, '')
+  if (/,\d{2}$/.test(digits) && !digits.includes('.')) digits = digits.replace(/,(\d{2})$/, '.$1') // "12,50"
+  const cents = parseCents(digits)
+  return cents === null ? null : minus ? -cents : cents
+}
+
 /** 1250 becomes "$12.50" and 1200 becomes "$12". */
 export function money(cents: number, opts: { alwaysCents?: boolean } = {}): string {
   const sign = cents < 0 ? '\u2212' : ''
@@ -21,6 +32,9 @@ export function money(cents: number, opts: { alwaysCents?: boolean } = {}): stri
   const tail = rest || opts.alwaysCents ? '.' + String(rest).padStart(2, '0') : ''
   return `${sign}$${dollars}${tail}`
 }
+
+/** "$12.50 at Burger Place" */
+export const amountAt = (p: { cents: number; place?: string | null }) => `${money(p.cents, { alwaysCents: true })}${p.place && p.place !== 'Unknown' ? ` at ${p.place}` : ''}`
 
 /** 1250 becomes "12.50", for filling in a text box. */
 export function centsToInput(cents: number): string {

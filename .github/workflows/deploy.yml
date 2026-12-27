@@ -8,9 +8,6 @@ on:
 permissions:
   contents: read
 
-env:
-  WRANGLER_SEND_METRICS: 'false'
-
 concurrency:
   group: pages
   cancel-in-progress: true
@@ -25,8 +22,6 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npm ci --prefix relay
-      - run: npm --prefix relay run typecheck
       - run: npm test
       - run: npm run build
       - run: npx playwright install --with-deps chromium
@@ -59,7 +54,6 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npm ci --prefix relay
       - run: npm run build
       - run: npx playwright install --with-deps webkit
       - run: npm run e2e:safari

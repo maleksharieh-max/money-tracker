@@ -3,7 +3,6 @@ import { Budgets } from './components/Budgets'
 import { Card } from './components/Card'
 import { CategoryIcon } from './components/icons'
 import { Home } from './components/Home'
-import { Live } from './components/Live'
 import { Menu, type PageName } from './components/Menu'
 import { NOT_SAVED } from './components/Morph'
 import { Purchases } from './components/Purchases'
@@ -11,20 +10,18 @@ import { QuickAdd } from './components/QuickAdd'
 import { Install, InstallFirst, isIPhone, onHomeScreen } from './components/Install'
 import { Setup } from './components/Setup'
 import { Sort } from './components/Sort'
-import { amountAt, type Outcome } from './lib/alerts'
 import { categoryName, type CategoryId } from './lib/categories'
 import { dayNumber, daysBetween, monthOf, nextFirst, plainDay, toDay, type Day } from './lib/dates'
-import { askToKeepData, deletePurchase, loadAll, savePlan, savePurchase, saveImport, saveSetup, saveSorted, saveStart, undoImport, type Everything, type Link } from './lib/db'
-import { toSort, type Batch, type Changes, type Pile } from './lib/intake'
-import { collect, disconnect, dropNote, keepPings, leaveNote } from './lib/live'
-import { money } from './lib/money'
+import { askToKeepData, deletePurchase, loadAll, savePlan, savePurchase, saveImport, saveSetup, saveSorted, saveStart, undoImport, type Everything } from './lib/db'
+import { checkedUpTo, compare, readFile, settle, toSort, type Batch, type Changes, type Parsed, type Pile } from './lib/intake'
+import { amountAt, money } from './lib/money'
 import { placeKey } from './lib/places'
 import { sortable } from './lib/spending'
 import { describe, planFor, quietStreak, viewMonth, type Plan, type Purchase } from './lib/month'
 
 type From = () => HTMLElement | null
 /** One page can be open over the home page, and adding or editing can open over that. */
-type Screen = { name: PageName; from: From }
+type Screen = { name: PageName; from: From; file?: Parsed }
 type Entry = { from: From; editing?: Purchase }
 type Toast = { text: string; kind?: CategoryId; note?: string; key: number }
 
@@ -85,50 +82,6 @@ export function App() {
   const closeScreen = useCallback(() => setScreen(null), [])
   const closeMenu = useCallback(() => setMenu(null), [])
   const closeEntry = useCallback(() => setEntry(null), [])
-
-  /** Something came in from the iPhone. Reload, so the pile moves, and say what it was. */
-  const arrived = useCallback((all: Outcome[]) => {
-    fetchAll().then(setData, () => {})
-    const bought = all.flatMap((o) => (o.kind === 'purchase' && o.isNew ? [o.purchase] : []))
-    if (bought.length === 1) {
-      say(amountAt(bought[0], money), bought[0].category)
-    } else if (bought.length) say(`${bought.length} purchases came in`)
-    const early = all.flatMap((o) => (o.kind === 'early' ? [o] : [])).at(-1)
-    if (!bought.length && early) say(amountAt(early, money), undefined, `It works. Counting starts ${plainDay(early.startsOn)}`)
-    if (!bought.length && !early && all.some((o) => o.kind === 'test')) say('Your shortcut got through')
-  }, [say])
-
-  // While the app is on screen, keep checking for purchases. It asks nobody anything until a relay is connected.
-  const linked = Boolean(data?.link)
-  useEffect(() => {
-    if (!linked) return
-    let busy = false
-    const check = async () => {
-      if (busy || document.visibilityState !== 'visible') return
-      busy = true
-      const got = await collect().catch(() => []) // offline is fine, they wait
-      busy = false
-      if (got.length) arrived(got)
-    }
-    const heard = (e: MessageEvent) => {
-      if (e.data?.type !== 'arrived') return
-      if (e.data.outcomes.length) arrived(e.data.outcomes as Outcome[])
-      else void check()
-    }
-    void check()
-    const timer = setInterval(check, 8000)
-    document.addEventListener('visibilitychange', check)
-    navigator.serviceWorker?.addEventListener('message', heard)
-    return () => {
-      clearInterval(timer)
-      document.removeEventListener('visibilitychange', check)
-      navigator.serviceWorker?.removeEventListener('message', heard)
-    }
-  }, [linked, arrived])
-
-  const link = data?.link
-  useEffect(() => { if (link) void keepPings(link) }, [link])
-  useEffect(() => { if (data?.link) void leaveNote(data) }, [data])
 
   /** Runs a save and says so plainly if the phone refuses it. */
   async function attempt(work: () => Promise<unknown>): Promise<boolean> {
@@ -219,10 +172,19 @@ export function App() {
   const canWait = dayNumber(today) > 1 && data.startedOn !== null && monthOf(data.startedOn) === monthOf(today)
   const start = notYet ? { on: day, set: true } : canWait ? { on: nextFirst(today), set: false } : null
 
+  const checked = checkedUpTo(data.purchases)
+  const since = checked ? daysBetween(checked, today) : null
+  const card = !data.purchases.some((p) => p.tap) ? 'Load what your iPhone wrote down' : since === null ? 'Not checked against your bank yet' : since > 9 ? `${since} days since you checked your bank` : 'Checked against your bank'
+
   const waiting = notYet ? 0 : toSort(data.purchases).length
 
   function openEntry(next: Entry) {
-    if (notYet && !next.editing) return say('Nothing to add yet', undefined, `Counting starts ${plainDay(day)}`)
+    // Before the start there's nothing to type in, but the list can be tried out.
+    if (notYet && !next.editing) {
+      setToast(null)
+      setScreen({ name: 'card', from: next.from })
+      return setBehind(true)
+    }
     setToast(null)
     setEntry(next)
     setBehind(true)
@@ -254,9 +216,27 @@ export function App() {
     if (ok) {
       load()
       const [n, joined] = [c.batch.added.length, c.batch.before.length]
-      say(n ? `Added ${n} ${n === 1 ? 'purchase' : 'purchases'}` : `Joined ${joined} ${joined === 1 ? 'purchase' : 'purchases'}`)
+      const only = c.put.find((p) => p.id === c.batch.added[0])
+      if (n === 1 && only) say(amountAt(only), only.category)
+      else if (n + joined) say(n ? `Added ${n} ${n === 1 ? 'purchase' : 'purchases'}` : `Joined ${joined} ${joined === 1 ? 'purchase' : 'purchases'}`)
     }
     return ok
+  }
+  /** Most lists from the phone need no questions, so they're saved right away. A bank file is always shown first. */
+  async function takeFile(f: File, done: () => void): Promise<{ review?: Parsed; problem?: string }> {
+    const text = await f.text().catch(() => null)
+    const parsed = text === null ? null : readFile(text)
+    if (!parsed) return { problem: 'That file isn\u2019t one I can read. It should be money.txt from Shortcuts, or the CSV from your bank\u2019s website.' }
+    const p = compare(parsed, data!.purchases, data!.seen, data!.learned, startsOn)
+    if (parsed.kind === 'bank' || p.maybe.length || p.unclear.length) return { review: parsed }
+    if (p.fresh.length + p.same.length) {
+      if (!(await bringIn(settle(p, new Set(), data!.seen, data!.opening, Date.now(), () => crypto.randomUUID())))) return { problem: NOT_SAVED }
+    } else if (p.early.length) say(amountAt(p.early.at(-1)!), undefined, `It works. Counting starts ${plainDay(startsOn!)}`)
+    else if (parsed.rows.length) say('Nothing new on the list')
+    else if (parsed.blank) say('Your shortcut works', undefined, 'Now pay for something with a tap')
+    else say('There\u2019s nothing on the list yet')
+    done()
+    return {}
   }
   async function takeBack(b: Batch) {
     const ok = await attempt(() => undoImport(b))
@@ -271,12 +251,6 @@ export function App() {
     return ok
   }
 
-  async function unlink(l: Link) {
-    await attempt(() => disconnect(l))
-    await dropNote()
-    load()
-  }
-
   const close = { onClose: closeScreen, onLeave: forward }
   // An open page covers everything outside it, so the message has to sit inside whichever is showing.
   const message = <ToastBar toast={toast} />
@@ -285,14 +259,13 @@ export function App() {
     <>
       <Home onSort={(from) => { setToast(null); setScreen({ name: 'sort', from }); setBehind(true) }} plan={plan} view={view} words={words} purchases={counted} today={day} notYet={notYet} behind={behind} waiting={waiting} message={screen ? null : message}
         onAdd={(from) => openEntry({ from })} onEdit={(editing, from) => openEntry({ editing, from })} onMenu={openMenu} />
-      {menu && <Menu view={view} waiting={waiting} live={linked} start={start} from={menu} onOpen={openPage} onClose={closeMenu} onLeave={forward} />}
+      {menu && <Menu view={view} waiting={waiting} card={card} start={start} from={menu} onOpen={openPage} onClose={closeMenu} onLeave={forward} />}
       {screen?.name === 'install' && <Install from={screen.from} {...close} />}
       {screen?.name === 'budgets' && <Budgets plan={plan} from={screen.from} onSave={changePlan} {...close} />}
       {screen?.name === 'sort' && <Sort plan={plan} purchases={data.purchases} today={today} from={screen.from} onSort={sort} {...close} />}
       {screen?.name === 'card' && (
         <Card purchases={data.purchases} seen={data.seen} learned={data.learned} opening={data.opening} last={data.lastImport} today={today} from={screen.from}
-          onImport={bringIn} onUndo={takeBack} {...close}
-          live={<Live link={data.link} heard={data.heard} skipped={data.skipped} purchases={data.purchases} today={today} startsOn={data.startsOn} onChange={load} onDisconnect={unlink} />} />
+          startsOn={startsOn} file={screen.file ?? null} onFile={takeFile} onImport={bringIn} onUndo={takeBack} {...close} />
       )}
       {screen?.name === 'purchases' && (
         <Purchases purchases={data.purchases} opening={data.opening} planFor={(m) => planFor(data.plans, m) ?? plan} today={today} from={screen.from} message={message}
@@ -300,6 +273,12 @@ export function App() {
       )}
       {entry && (
         <QuickAdd plan={plan} view={view} today={today} editing={entry.editing} from={entry.from}
+          onFile={async (f, done) => {
+            const got = await takeFile(f, done)
+            // Something on it needs an answer, so carry on over on the card page.
+            if (got.review) { setScreen({ name: 'card', from: entry.from, file: got.review }); setTimeout(closeEntry, 560) }
+            return got.problem
+          }}
           onSave={(p) => attempt(() => savePurchase(p))} onSaved={saved} onDelete={remove} onClose={closeEntry} onLeave={screen ? stay : forward} />
       )}
     </>

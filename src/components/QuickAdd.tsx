@@ -6,6 +6,7 @@ import type { MonthView, Plan, Purchase } from '../lib/month'
 import { CategoryIcon } from './icons'
 import { toneVar, wholeDollars } from './Home'
 import { columnsFor } from '../lib/pile'
+import { FILES } from './Card'
 import { Morph, NOT_SAVED } from './Morph'
 
 type Props = {
@@ -14,6 +15,8 @@ type Props = {
   today: Day
   editing?: Purchase
   from: () => HTMLElement | null
+  /** Loads the Apple Pay list instead of typing. Gives back a problem to show, if there is one. */
+  onFile: (f: File, done: () => void) => Promise<string | undefined>
   onSave: (p: Purchase) => Promise<boolean>
   onSaved: (p: Purchase, isNew: boolean) => void
   onDelete: (p: Purchase) => Promise<boolean>
@@ -24,7 +27,7 @@ type Props = {
 const step = (i: number) => ({ '--i': i }) as CSSProperties
 const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', 'back']
 
-export function QuickAdd({ plan, view, today, editing, from, onSave, onSaved, onDelete, onClose, onLeave }: Props) {
+export function QuickAdd({ plan, view, today, editing, from, onFile, onSave, onSaved, onDelete, onClose, onLeave }: Props) {
   const columns = columnsFor(plan, view)
   const [amount, setAmount] = useState(editing ? centsToInput(Math.abs(editing.cents)) : '')
   const [category, setCategory] = useState<CategoryId | null>(editing?.category ?? null)
@@ -34,6 +37,7 @@ export function QuickAdd({ plan, view, today, editing, from, onSave, onSaved, on
   const [more, setMore] = useState(Boolean(editing))
   const [nudge, setNudge] = useState(false)
   const [failed, setFailed] = useState(false)
+  const [problem, setProblem] = useState('')
   const busy = useRef(false)
   const [sure, setSure] = useState(false)
 
@@ -95,6 +99,13 @@ export function QuickAdd({ plan, view, today, editing, from, onSave, onSaved, on
             </label>
           </div>
 
+          {!editing && (
+            <label className="load-list pop" style={step(1)}>
+              Load my Apple Pay list
+              <input type="file" accept={FILES} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void onFile(f, close).then((p) => setProblem(p ?? '')) }} />
+            </label>
+          )}
+          {problem && <p className="problem" role="alert">{problem}</p>}
           {failed && <p className="problem" role="alert">{NOT_SAVED}</p>}
 
           <div className="keys pop" style={step(1)}>

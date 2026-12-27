@@ -23,7 +23,3 @@ playwright-report/
 *.log
 .env*
 .DS_Store
-
-relay/node_modules/
-.wrangler/
-.dev.vars*

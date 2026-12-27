@@ -1,14 +1,17 @@
 import type { CategoryId } from './categories'
 import { daysBetween, type Day, type Month, monthOf } from './dates'
-import { parseCents } from './money'
+import { maskDigits, readAlert } from './alerts'
+import { signedCents } from './money'
 import type { Purchase } from './month'
 import { placeKey, readPlace } from './places'
 
 /*
  * Brings purchases in from a file. Two kinds are understood:
  *   bank  the CSV a bank's website exports
- *   tap   a plain text list an iPhone automation keeps, one Apple Pay purchase per line:
+ *   tap   a plain text list the iPhone keeps by itself. An Apple Pay tap looks like
  *         Store | $12.50 | date
+ *         and a purchase alert from the bank's app is its own words, then the date:
+ *         You spent $12.50 at Store | date
  * Everything here only works things out. Nothing is saved until the preview is accepted.
  */
 
@@ -29,6 +32,10 @@ export type Parsed = {
   payments: { count: number; cents: number }
   /** Lines that couldn't be used, such as another currency or a missing amount. */
   skipped: number
+  /** Real purchases the phone wrote down without enough to go on, with the reason. */
+  unclear: { key: string; why: string; date: Day }[]
+  /** Empty entries, from pressing play in Shortcuts. They prove the shortcut works. */
+  blank: number
 }
 
 /** Splits CSV text, including quoted values with commas or line breaks inside. */
@@ -82,17 +89,6 @@ export function phoneDay(text: string): Day | null {
   return +slashed[1] > 12 ? bankDay(`${slashed[2]}/${slashed[1]}/${slashed[3]}`) : bankDay(slashed[0])
 }
 
-/** "-12.34" becomes -1234. Reads digits as text, so no decimals are ever rounded. */
-export function signedCents(text: string): number | null {
-  const t = text.replace(/[^\d.,()\-\u2212]/g, '')
-  if (!t) return null
-  const minus = /^[(\-\u2212]/.test(t) || /-$/.test(t)
-  let digits = t.replace(/[()\-\u2212]/g, '')
-  if (/,\d{2}$/.test(digits) && !digits.includes('.')) digits = digits.replace(/,(\d{2})$/, '.$1') // "12,50"
-  const cents = parseCents(digits)
-  return cents === null ? null : minus ? -cents : cents
-}
-
 const CARD_PAYMENT = /^(AUTOMATIC\s+)?PAYMENT\s*-\s*THANK\s*YOU/
 
 function readBank(table: string[][]): Parsed | null {
@@ -101,7 +97,7 @@ function readBank(table: string[][]): Parsed | null {
   const [date, d1, d2, cad] = [col('transaction date'), col('description 1'), col('description 2'), col('cad$')]
   if (date < 0 || d1 < 0 || cad < 0) return null
   // The account number and cheque number columns are never looked at, so they can't be kept by accident.
-  const out: Parsed = { kind: 'bank', rows: [], payments: { count: 0, cents: 0 }, skipped: 0 }
+  const out: Parsed = { kind: 'bank', rows: [], payments: { count: 0, cents: 0 }, skipped: 0, unclear: [], blank: 0 }
   for (const line of table.slice(1)) {
     const day = bankDay(line[date] ?? '')
     const amount = signedCents(line[cad] ?? '')
@@ -118,19 +114,57 @@ function readBank(table: string[][]): Parsed | null {
   return out
 }
 
-function readTaps(text: string): Parsed | null {
-  const lines = text.replace(/^\ufeff/, '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean)
-  if (!lines.length || !lines.some((l) => l.split('|').length >= 3)) return null
-  const out: Parsed = { kind: 'tap', rows: [], payments: { count: 0, cents: 0 }, skipped: 0 }
-  for (const line of lines) {
-    const [store = '', amount = '', when = ''] = line.split('|').map((s) => s.trim())
-    const cents = signedCents(amount)
-    const day = phoneDay(when)
-    if (!store || !cents || !day) { out.skipped++; continue }
-    const place = readPlace(store)
-    out.rows.push({ date: day, cents: Math.abs(cents), place: place.name, category: place.category, key: line })
+type Entry = { words: string; stamp: string; day: Day }
+
+/** Alerts can run over several lines, so an entry ends at the first line that finishes with a date. */
+function entries(text: string): { found: Entry[]; lost: number } {
+  const found: Entry[] = []
+  let lost = 0
+  let open: string[] = []
+  for (const line of text.replace(/^\ufeff/, '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean)) {
+    const cut = line.lastIndexOf('|')
+    const stamp = cut < 0 ? '' : line.slice(cut + 1).trim()
+    const day = phoneDay(stamp)
+    if (day) {
+      found.push({ words: [...open, line.slice(0, cut).trim()].filter(Boolean).join('\n'), stamp, day })
+      open = []
+    } else if (cut >= 0) lost++ // a tap with no date
+    else open.push(line)
   }
+  return { found, lost: lost + open.length }
+}
+
+function readTaps(text: string): Parsed | null {
+  const { found, lost } = entries(text)
+  if (!found.length) return null
+  const out: Parsed = { kind: 'tap', rows: [], payments: { count: 0, cents: 0 }, skipped: lost, unclear: [], blank: 0 }
+  const heard: { row: Row; channel: 'tap' | 'alert'; store: string | null; paired?: boolean }[] = []
+  for (const { words, stamp, day } of found) {
+    const read = readAlert(words)
+    const key = `${words.includes('|') ? words : maskDigits(words)} | ${stamp}`
+    if (read.kind === 'test') { out.blank++; continue }
+    if (read.kind === 'skipped') {
+      if (words.includes('|')) out.unclear.push({ key, why: read.why, date: day })
+      continue
+    }
+    // The time is part of the key, so two coffees on one day stay two.
+    // The same purchase heard both ways is one. Whichever was written first keeps its place in the list.
+    const twin = heard.find((h) => !h.paired && h.channel !== read.channel && h.row.cents === read.cents && h.row.date === day)
+    if (twin) {
+      twin.paired = true
+      if (read.store && (!twin.store || read.channel === 'tap')) Object.assign(twin.row, named(read.store))
+      continue
+    }
+    heard.push({ row: { date: day, cents: read.cents, ...named(read.store), key }, channel: read.channel, store: read.store })
+  }
+  out.rows = heard.map((h) => h.row)
   return out
+}
+
+const named = (store: string | null) => {
+  if (!store) return { place: 'Unknown', category: null }
+  const { name, category } = readPlace(store)
+  return { place: name, category }
 }
 
 /** Works out what kind of file it is and reads it. Null means neither kind. */
@@ -148,6 +182,9 @@ export type Preview = {
   /** Close but not equal, like a tip added later. Only a person can say. */
   maybe: Match[]
   already: number
+  /** From before the day tracking starts, so left out. */
+  early: Row[]
+  unclear: Parsed['unclear']
   /** How many copies of each row have now been brought in, ever. */
   seen: Record<string, number>
 }
@@ -157,26 +194,28 @@ const firstWord = (s: string) => placeKey(s).split(' ')[0]
 const alike = (row: Row, p: Purchase) => Boolean(p.place) && firstWord(p.place!) === firstWord(row.place)
 
 /** Compares a file with what the app already has. */
-export function compare(parsed: Parsed, purchases: Purchase[], seen: Record<string, number>, learned: Record<string, CategoryId> = {}): Preview {
+export function compare(parsed: Parsed, purchases: Purchase[], seen: Record<string, number>, learned: Record<string, CategoryId> = {}, startsOn: Day | null = null): Preview {
   // Identical rows can both be real, so count copies instead of throwing out every match.
   const inFile = new Map<string, number>()
   const isNew: Row[] = []
-  for (const r of parsed.rows) {
+  const counts = parsed.rows.filter((r) => !startsOn || r.date >= startsOn)
+  for (const r of counts) {
     const row = { ...r, category: learned[placeKey(r.place)] ?? r.category }
     const n = (inFile.get(row.key) ?? 0) + 1
     inFile.set(row.key, n)
     if (n > (seen[row.key] ?? 0)) isNew.push(row)
   }
+  const unclear = parsed.unclear.filter((u) => (!startsOn || u.date >= startsOn) && !seen[u.key])
+  for (const u of unclear) inFile.set(u.key, 1)
   const nextSeen = Object.fromEntries([...inFile].map(([key, n]) => [key, Math.max(n, seen[key] ?? 0)]))
 
-  // A tap that already came in live can turn up again in the Apple Pay list, so it stays open to match.
-  const open = new Set(purchases.filter((p) => !p[parsed.kind] || (parsed.kind === 'tap' && p.tap!.startsWith('item:'))))
+  const open = new Set(purchases.filter((p) => !p[parsed.kind]))
   const best = (row: Row, test: (p: Purchase) => boolean) => {
     const found = [...open].filter((p) => near(p.date, row.date) && test(p))
     found.sort((a, b) => Number(alike(row, b)) - Number(alike(row, a)) || Math.abs(daysBetween(a.date, row.date)) - Math.abs(daysBetween(b.date, row.date)))
     return found[0]
   }
-  const out: Preview = { parsed, fresh: [], same: [], maybe: [], already: parsed.rows.length - isNew.length, seen: nextSeen }
+  const out: Preview = { parsed, fresh: [], same: [], maybe: [], already: counts.length - isNew.length, early: parsed.rows.filter((r) => !counts.includes(r)), unclear, seen: nextSeen }
   const left: Row[] = []
   for (const row of isNew) {
     const p = best(row, (x) => x.cents === row.cents)
@@ -220,7 +259,7 @@ export function settle(plan: Preview, joined: Set<Match>, seen: Record<string, n
   const merged = [...plan.same, ...answered]
 
   // The bank file has the real purchases, so the rough "already spent" number for those months isn't needed.
-  const months = kind === 'bank' ? new Set(plan.parsed.rows.map((r) => monthOf(r.date))) : new Set<Month>()
+  const months = kind === 'bank' ? new Set(plan.parsed.rows.filter((r) => !plan.early.includes(r)).map((r) => monthOf(r.date))) : new Set<Month>()
   const cleared = Object.entries(opening).filter(([m, cents]) => cents > 0 && months.has(m))
   return {
     put: [...added, ...merged.map(merge)],
@@ -260,3 +299,13 @@ export function toSort(purchases: Purchase[]): Pile[] {
   }
   return [...piles.values()].sort((a, b) => b.items.length - a.items.length || b.cents - a.cents)
 }
+
+/** What the bank knows about that the phone never wrote down, since the phone started keeping its list. */
+export function missedByTaps(preview: Preview, purchases: Purchase[]): Row[] {
+  if (preview.parsed.kind !== 'bank') return []
+  const first = purchases.filter((p) => p.tap).map((p) => p.date).sort()[0]
+  return first ? preview.fresh.filter((r) => r.cents > 0 && r.date >= first).sort((a, b) => b.date.localeCompare(a.date)) : []
+}
+
+/** The last day the bank file has vouched for. Goes by the bank's own date, which starts each row's key. */
+export const checkedUpTo = (purchases: Purchase[]): Day | null => purchases.flatMap((p) => (p.bank ? [p.bank.slice(0, 10)] : [])).sort().at(-1) ?? null

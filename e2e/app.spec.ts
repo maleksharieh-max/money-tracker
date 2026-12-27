@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
-import { add, bank, open, says, setUp, shut, skipInstallNote } from './helpers'
+import { add, bank, list, open, pick, says, setUp, shut, skipInstallNote } from './helpers'
 
 // All amounts, stores and account numbers are made up.
 
@@ -89,20 +89,25 @@ test('everything is still there after the app is closed and opened', async ({ pa
   await expect(says(again)).toContainText(/\$519\.70 left of \$620/)
 })
 
-test('an update from the first version keeps what was saved', async ({ page }) => {
+for (const version of [1, 3]) test(`an update from version ${version} keeps what was saved`, async ({ page }) => {
   await page.goto('./manifest.webmanifest')
-  await page.evaluate(async () => {
+  await page.evaluate(async (version) => {
     const month = new Date().toLocaleDateString('en-CA').slice(0, 7)
     const d = 'discretionary', e = 'essential'
     const kinds = { eating: d, shopping: d, fun: d, other: d, subs: e, transit: e, groceries: e, health: e, fitness: e, fees: e }
     await new Promise<void>((done, fail) => {
-      const q = indexedDB.open('money-tracker', 1)
+      const q = indexedDB.open('money-tracker', version)
       q.onerror = () => fail(q.error)
       q.onupgradeneeded = () => {
         q.result.createObjectStore('purchases', { keyPath: 'id' }).createIndex('date', 'date')
         q.result.createObjectStore('plans', { keyPath: 'month' })
         q.result.createObjectStore('opening', { keyPath: 'month' })
         q.result.createObjectStore('meta', { keyPath: 'key' })
+        if (version < 3) return
+        q.result.createObjectStore('seen', { keyPath: 'key' })
+        q.result.createObjectStore('learned', { keyPath: 'place' })
+        q.result.createObjectStore('batches', { keyPath: 'id' })
+        q.result.createObjectStore('live')
       }
       q.onsuccess = () => {
         const tx = q.result.transaction(['purchases', 'plans', 'meta'], 'readwrite')
@@ -112,7 +117,7 @@ test('an update from the first version keeps what was saved', async ({ page }) =
         tx.oncomplete = () => { q.result.close(); done() }
       }
     })
-  })
+  }, version)
   await page.goto('./')
   await expect(says(page)).toContainText(/\$608 left of \$620/)
 })
@@ -166,7 +171,7 @@ test('moving a purchase teaches the app where that place goes', async ({ page })
   await setUp(page)
   const bring = async (...rows: [string, string, string][]) => {
     const card = await open(page, /Card purchases/, 'Card purchases')
-    await card.locator('input[type=file]').setInputFiles(bank(...rows))
+    await pick(card).setInputFiles(bank(...rows))
     await card.getByRole('button', { name: /^Add \d/ }).click()
     await expect(page.getByRole('dialog')).toBeHidden()
   }
@@ -196,9 +201,13 @@ test('it can be set up early and wait for the 1st', async ({ page }) => {
   await expect(page.locator('.top')).toContainText('Starts May 1')
   await expect(page.locator('.top')).toContainText('4 days to go')
   await expect(says(page)).toContainText('$620 left of $620')
+  // Nothing to type in yet, so + goes to the list, where a purchase proves it works without counting.
   await page.getByRole('button', { name: 'Add a purchase' }).click()
-  await expect(page.locator('.toast')).toContainText('Counting starts May 1')
+  const card = page.getByRole('dialog', { name: 'Card purchases' })
+  await pick(card).setInputFiles(list('Starbucks | $6.25 | Apr 27, 2030 at 1:05 PM'))
+  await expect(page.locator('.toast')).toHaveText('$6.25 at StarbucksIt works. Counting starts May 1')
   await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(says(page)).toContainText('$620 left of $620')
   await page.reload()
   await expect(page.locator('.top')).toContainText('Starts May 1')
   // The day comes, with the app left open.
@@ -260,7 +269,7 @@ test('a bank file is previewed, joined, saved once, and can be undone', async ({
     ['4/10/2030', 'UNIQLO CANADA', '-60.00'], ['4/11/2030', 'UNIQLO CANADA', '15.00'],
   )
   const card = await open(page, /Card purchases/, 'Card purchases')
-  await card.locator('input[type=file]').setInputFiles(file)
+  await pick(card).setInputFiles(file)
   await expect(card.getByText('Joined with ones you already added')).toBeVisible()
   await expect(card).toContainText('1 card payment, not counted')
   await expect(card).toContainText('6 purchases$131.50') // everything the file spent, before joining
@@ -272,7 +281,7 @@ test('a bank file is previewed, joined, saved once, and can be undone', async ({
   await expect(says(page)).toContainText(/\$510\.10 left/)
 
   const again = await open(page, /Card purchases/, 'Card purchases')
-  await again.locator('input[type=file]').setInputFiles(file)
+  await pick(again).setInputFiles(file)
   await expect(again.getByRole('button', { name: 'Nothing new, go back' })).toBeVisible()
   await again.getByRole('button', { name: 'Nothing new, go back' }).click()
   await expect(page.getByRole('dialog')).toBeHidden()
@@ -299,7 +308,7 @@ test('new places are sorted once and remembered', async ({ page }) => {
   await setUp(page)
   const bring = async (...rows: [string, string, string][]) => {
     const card = await open(page, /Card purchases/, 'Card purchases')
-    await card.locator('input[type=file]').setInputFiles(bank(...rows))
+    await pick(card).setInputFiles(bank(...rows))
     await card.getByRole('button', { name: /^Add \d/ }).click()
     await expect(page.getByRole('dialog')).toBeHidden()
   }
@@ -330,15 +339,80 @@ test('new places are sorted once and remembered', async ({ page }) => {
   await expect(says(page)).toContainText(/\$598 left/)
 })
 
-test('the Apple Pay list works too, and a wrong file is explained', async ({ page }) => {
+test('a wrong file is explained, and a simple list is saved right away', async ({ page }) => {
   await page.clock.setFixedTime(new Date('2030-04-18T14:00:00-04:00'))
   await setUp(page)
   const card = await open(page, /Card purchases/, 'Card purchases')
-  await card.locator('input[type=file]').setInputFiles({ name: 'cat.txt', mimeType: 'text/plain', buffer: Buffer.from('hello there') })
+  await pick(card).setInputFiles({ name: 'cat.txt', mimeType: 'text/plain', buffer: Buffer.from('hello there') })
   await expect(card.getByRole('alert')).toContainText('isn\u2019t one I can read')
-  await card.locator('input[type=file]').setInputFiles({ name: 'money.txt', mimeType: 'text/plain', buffer: Buffer.from('Starbucks | $6.40 | Apr 18, 2030 at 9:05 AM\nShake Shack | $17.10 | Apr 17, 2030 at 7:40 PM\n') })
-  await card.getByRole('button', { name: 'Add 2 purchases' }).click()
+  await pick(card).setInputFiles(list(' |  | Apr 18, 2030 at 9:00 AM'))
+  await expect(page.locator('.toast')).toHaveText('Your shortcut worksNow pay for something with a tap')
+  await expect(page.getByRole('dialog')).toBeHidden()
+  await open(page, /Card purchases/, 'Card purchases')
+  await pick(card).setInputFiles(list('Starbucks | $6.40 | Apr 18, 2030 at 9:05 AM', 'Shake Shack | $17.10 | Apr 17, 2030 at 7:40 PM'))
+  await expect(page.locator('.toast')).toHaveText('Added 2 purchases')
   await expect(says(page)).toContainText(/\$596\.50 left/)
+})
+
+test('the list loads from the + button, and only what is new is added', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2030-04-18T14:00:00-04:00'))
+  await setUp(page)
+  const load = async (...lines: string[]) => {
+    await page.getByRole('button', { name: 'Add a purchase' }).click()
+    await page.getByRole('dialog', { name: 'Add a purchase' }).locator('input[type=file]').setInputFiles(list(...lines))
+  }
+  const one = 'Starbucks | $6.25 | Apr 18, 2030 at 9:05 AM'
+  await load(one)
+  await expect(page.locator('.toast')).toHaveText('$6.25 at StarbucksEating out')
+  await expect(says(page)).toContainText('$613.75 left')
+  await load(one)
+  await expect(page.locator('.toast')).toHaveText('Nothing new on the list')
+  // A bank alert over two lines, for a purchase that was also tapped, and a tap with no amount.
+  await load(one, 'Pizza Place | $18.90 | Apr 18, 2030 at 1:00 PM', 'Card purchase', 'You spent $18.90 at PIZZA PLACE 22 with card 9876 | Apr 18, 2030 at 1:01 PM', 'Burger Place |  | Apr 18, 2030 at 1:30 PM')
+  const card = page.getByRole('dialog', { name: 'Card purchases' })
+  await expect(card.getByText('didn\u2019t say how much at Burger Place')).toBeVisible()
+  await expect(page.getByRole('dialog', { name: 'Add a purchase' })).toHaveCount(0)
+  await card.getByRole('button', { name: 'Add 1 purchase' }).click()
+  await expect(page.getByRole('dialog')).toBeHidden()
+  await expect(says(page)).toContainText('$594.85 left')
+})
+
+test('the bank file shows what Apple Pay missed, and counts nothing twice', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2030-04-18T14:00:00-04:00'))
+  await setUp(page)
+  const card = await open(page, /Load what your iPhone wrote down/, 'Card purchases')
+  await pick(card).setInputFiles(list('Starbucks | $6.25 | Apr 15, 2030 at 9:05 AM', 'Pizza Place | $18.90 | Apr 16, 2030 at 7:40 PM'))
+  await expect(page.getByRole('dialog')).toBeHidden()
+  await open(page, /Not checked against your bank yet/, 'Card purchases')
+  await pick(card).setInputFiles(bank(['4/15/2030', 'STARBUCKS 4411', '-6.25'], ['4/16/2030', 'TINYSHOP.COM', '-22.10'], ['4/17/2030', 'PIZZA PLACE 22', '-18.90']))
+  await expect(card.locator('.lines').first()).toContainText('Missed by Apple Pay1')
+  await expect(card.locator('.lines').first()).toContainText('Joined with ones you already added2')
+  await expect(card.getByRole('heading', { name: 'What Apple Pay missed' })).toBeVisible()
+  await expect(card.locator('.lines').nth(1)).toContainText('Tinyshop')
+  await card.getByRole('button', { name: 'Add 1 purchase' }).click()
+  await expect(page.getByRole('dialog')).toBeHidden()
+  await expect(says(page)).toContainText('$572.75 left') // 6.25 + 18.90 + 22.10
+  await open(page, /Checked against your bank/, 'Card purchases')
+  await expect(card.getByText('Checked up to April 17.')).toBeVisible()
+})
+
+test('older months stay out unless they are asked for', async ({ page }) => {
+  await page.clock.install({ time: new Date('2030-04-27T14:00:00-04:00') })
+  await page.goto('./')
+  await skipInstallNote(page)
+  await page.getByLabel('Your monthly limit').fill('620')
+  await page.getByRole('button', { name: 'May 1', exact: true }).click()
+  await page.getByRole('button', { name: 'Start on May 1' }).click()
+  await page.clock.setSystemTime(new Date('2030-05-03T12:00:00-04:00'))
+  await page.reload()
+  const card = await open(page, /Card purchases/, 'Card purchases')
+  await pick(card).setInputFiles(bank(['4/29/2030', 'STARBUCKS 4411', '-6.25'], ['5/2/2030', 'TINYSHOP.COM', '-22.10']))
+  await expect(card.locator('.lines').first()).toContainText('From before May 1, left out1')
+  await card.getByRole('button', { name: /older ones too/ }).click()
+  await expect(card.getByRole('button', { name: 'Add 2 purchases' })).toBeVisible()
+  await card.getByRole('button', { name: /Leave out everything before May 1/ }).click()
+  await card.getByRole('button', { name: 'Add 1 purchase' }).click()
+  await expect(says(page)).toContainText('$597.90 left')
 })
 
 test('it is dark whatever the phone is set to, and remembers a different choice', async ({ page }) => {
@@ -455,7 +529,7 @@ for (const look of ['dark', 'light'] as const) {
       await open(page, row, title)
       await check(title)
       if (title === 'Card purchases') {
-        await page.locator('input[type=file]').setInputFiles(bank([new Date().toLocaleDateString('en-US'), 'BLUE DOOR STUDIO', '-5.00']))
+        await pick(page).setInputFiles(bank([new Date().toLocaleDateString('en-US'), 'BLUE DOOR STUDIO', '-5.00']))
         await check('preview')
         await page.getByRole('button', { name: 'Add 1 purchase' }).click()
         await expect(page.getByRole('dialog')).toBeHidden()
