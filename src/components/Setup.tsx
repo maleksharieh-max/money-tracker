@@ -1,10 +1,10 @@
 import { useState } from 'react'
 import { defaultKinds } from '../lib/categories'
 import { monthName, monthOf, type Day } from '../lib/dates'
-import { money, parseCents } from '../lib/money'
-import { describe, viewMonth, type Plan } from '../lib/month'
+import { parseCents } from '../lib/money'
+import { viewMonth, type Plan } from '../lib/month'
 import { BudgetForm, MoneyInput, readDraft, type Draft } from './BudgetForm'
-import { Block } from './Block'
+import { PilePicture } from './PilePicture'
 
 type Props = { today: Day; onDone: (plan: Plan, alreadySpent: number) => Promise<boolean> }
 
@@ -21,13 +21,11 @@ export function Setup({ today, onDone }: Props) {
   return (
     <main className="setup">
       <div className="setup-scene">
-        <div className="tile t-main">
-          <Block tank={tank || 1} left={tank ? Math.max(0, tank - spent) : 0} line={preview?.line} status={preview?.status ?? 'calm'} words={preview ? describe(preview, 0, money) : { word: 'Your month', detail: 'Type an amount to fill it' }} />
-        </div>
+        <PilePicture plan={tank > save ? { month, tank, save, limits: {}, kinds: draft.kinds } : null} view={preview} />
       </div>
       <div className="setup-form">
         <h1>Set up your month</h1>
-        <p className="lead">Your money is one solid block. It shrinks as you spend, and the dashed line is where it should be today.</p>
+        <p className="lead">Your money is a pile with one sheet for each day. Spending takes sheets off the top. If the pile still reaches Today, you&rsquo;re good.</p>
         <BudgetForm draft={draft} onChange={(d) => { setDraft(d); setProblem('') }}>
           <div className="field">
             <div>
@@ -50,19 +48,21 @@ export function Setup({ today, onDone }: Props) {
   )
 }
 
+const EXAMPLE: Plan = { month: '2030-04', tank: 62000, save: 8000, limits: {}, kinds: defaultKinds() }
+
 /** iPhones keep Safari and home screen apps apart, so numbers typed in Safari would not come along. */
 export function InstallFirst({ onSkip }: { onSkip: () => void }) {
   return (
     <main className="setup">
       <div className="setup-scene">
-        <div className="tile t-main"><Block tank={62000} left={41000} line={31000} status="calm" words={{ word: 'On track', detail: 'This is an example' }} /></div>
+        <PilePicture plan={EXAMPLE} view={viewMonth(EXAMPLE, [], '2030-04-12', 15000)} />
       </div>
       <div className="setup-form install">
         <h1>Put it on your home screen</h1>
         <p className="lead">Do this before typing anything in. Your iPhone keeps Safari and home screen apps separate, so numbers typed here won&rsquo;t follow you.</p>
         <ol>
-          <li><ShareIcon /><span>Tap <b>Share</b> in Safari. It may be inside the <b>&hellip;</b> menu.</span></li>
-          <li><PlusIcon /><span>Scroll down and tap <b>Add to Home Screen</b>, then <b>Add</b>.</span></li>
+          <li><ShareIcon /><span>Tap <b>Share</b> in Safari. On newer iPhones it&rsquo;s inside the menu button beside the address.</span></li>
+          <li><PlusIcon /><span>Tap <b>Add to Home Screen</b>. Leave <b>Open as Web App</b> on, then tap <b>Add</b>.</span></li>
           <li><AppIcon /><span>Close Safari and open <b>Money Tracker</b> from your home screen.</span></li>
         </ol>
         <button type="button" className="text-button" onClick={onSkip}>Use it in Safari instead</button>

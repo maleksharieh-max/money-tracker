@@ -1,21 +1,32 @@
 # Money Tracker
 
-A spending tracker you can read without reading. The month's money is one solid block. It shrinks as you spend, a dashed line marks where it should be today, and its color says how the month is going.
+A spending tracker you can read without reading. The month's money is a pile with one sheet for each day. Spending takes sheets off the top, and the dates run down the side, so the pile and the calendar can be compared at a glance: if the pile still reaches Today, the month is on track.
 
 It installs to a phone's home screen from the browser and works offline. Dark by default, with light mode in Budgets.
 
 ## How it works
 
-- The dashboard is a set of tiles. Each one grows into its own screen when tapped.
-- The big tile is the block. Open it and it splits into **types** of spending, then into **days**. It is always the same block, cut into one slice per day, so nothing ever jumps to an unrelated chart.
-- **Discretionary** spending comes out of the block. **Essentials** have no limit and never touch it.
-- **Safe to spend today** is what was left this morning above savings, shared over the days left, minus what today has already used.
+- The top sheet gets narrower as it is used, so even a small purchase takes a visible bite.
+- **Types** deals the same sheets into one pile per kind of spending. **Days** stands them up as what was left each day.
+- **Discretionary** spending comes off the pile. **Essentials** have no limit and never touch it. **Savings** sit underneath.
+- **Safe today** is what was left this morning above savings, shared over the days left, minus what today has already used.
 
-| Color | Word | Meaning |
+| Color | Words | Meaning |
 | --- | --- | --- |
-| Green | On track | At least a day's money above the line, or 5% above if that is less |
-| Yellow | Close to the line | Within about 5% of it |
-| Red | Below the line | More than 5% under, with how many quiet days get back to it |
+| Green | On track | At least a day's money ahead of the date, or 5% if that is less |
+| Yellow | Even with today | Within about 5% of it |
+| Red | Behind today | More than 5% behind, with how many quiet days catch up |
+
+## Card purchases
+
+One button reads two kinds of files, and works out which it was given:
+
+- the CSV a bank's website exports
+- a plain text list kept by an iPhone Shortcuts automation, one Apple Pay tap per line: `Store | $12.50 | date`
+
+Nothing is saved until the preview is accepted, and the last import can be undone. Card payments are never counted. The same purchase from two sources is joined into one, identical rows are counted instead of thrown away, and an amount that is close but not equal (a tip) is asked about. New places are sorted once by hand and remembered on the phone.
+
+The account number column is never read.
 
 ## Privacy
 

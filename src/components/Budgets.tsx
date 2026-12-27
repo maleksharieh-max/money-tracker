@@ -19,8 +19,7 @@ export function Budgets({ plan, from, onSave, onClose, onLeave }: Props) {
           <div className="scroll" tabIndex={0}>
             <BudgetForm draft={draft} onChange={(d) => { setDraft(d); setProblem('') }} />
             <h3 className="look-title">Look</h3>
-            <div className="tabs is-inline" style={{ gridTemplateColumns: 'repeat(3, 1fr)' }}>
-              <i style={{ transform: `translateX(${LOOKS.findIndex(([l]) => l === look) * 100}%)` }} />
+            <div className="tabs">
               {LOOKS.map(([id, name]) => (
                 <button key={id} type="button" aria-pressed={look === id} onClick={() => { setLook(id); choose(id) }}>{name}</button>
               ))}

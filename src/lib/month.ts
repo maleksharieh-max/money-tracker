@@ -3,13 +3,19 @@ import { dayNumber, daysBetween, daysInMonth, monthOf, type Day, type Month } fr
 
 export type Purchase = {
   id: string
+  /** Below zero is a refund. */
   cents: number
   category: CategoryId
   date: Day
   place?: string
   note?: string
-  source: 'quick'
+  source: 'quick' | 'tap' | 'bank'
   createdAt: number
+  /** No rule knew this place. Counts as Other until it is sorted. */
+  unsorted?: true
+  /** The bank row or Apple Pay line this came from, so the same one is never added twice. */
+  bank?: string
+  tap?: string
 }
 
 /** The budget as it stood from `month` onward. Old months keep the plan they had. */
@@ -140,12 +146,12 @@ export function describe(view: MonthView, streak: number, format: (cents: number
     return { word: 'On track', detail: `${format(Math.floor(view.margin / 100) * 100)} ahead of today` }
   }
   if (view.status === 'near') {
-    return { word: 'Close to the line', detail: view.margin >= 0 ? 'Right on pace' : 'Take it light today' }
+    return { word: 'Even with today', detail: view.margin >= 0 ? 'Right on pace' : 'Take it light today' }
   }
   if (view.left <= 0) {
     const past = view.left < 0 ? `${format(-view.left)} past, fresh start in ${plural(view.daysLeft, 'day')}` : fresh
     return { word: 'All spent', detail: past }
   }
-  if (view.quietDays === null) return { word: 'Below the line', detail: fresh }
-  return { word: 'Below the line', detail: `${plural(view.quietDays, 'quiet day gets', 'quiet days get')} you back` }
+  if (view.quietDays === null) return { word: 'Behind today', detail: fresh }
+  return { word: 'Behind today', detail: `${plural(view.quietDays, 'quiet day gets', 'quiet days get')} you back` }
 }

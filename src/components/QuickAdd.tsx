@@ -3,10 +3,9 @@ import { CATEGORIES, type CategoryId } from '../lib/categories'
 import { friendlyDay, type Day } from '../lib/dates'
 import { centsToInput, money, parseCents, pressKey } from '../lib/money'
 import type { MonthView, Plan, Purchase } from '../lib/month'
-import { wholeDollars } from './Block'
 import { CategoryIcon } from './icons'
-import { toneVar } from './Home'
-import { columnsFor } from '../lib/blocks'
+import { toneVar, wholeDollars } from './Home'
+import { columnsFor } from '../lib/pile'
 import { Morph, NOT_SAVED } from './Morph'
 
 type Props = {
@@ -27,7 +26,7 @@ const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', 'back']
 
 export function QuickAdd({ plan, view, today, editing, from, onSave, onSaved, onDelete, onClose, onLeave }: Props) {
   const columns = columnsFor(plan, view)
-  const [amount, setAmount] = useState(editing ? centsToInput(editing.cents) : '')
+  const [amount, setAmount] = useState(editing ? centsToInput(Math.abs(editing.cents)) : '')
   const [category, setCategory] = useState<CategoryId | null>(editing?.category ?? null)
   const [date, setDate] = useState<Day>(editing?.date ?? today)
   const [place, setPlace] = useState(editing?.place ?? '')
@@ -38,6 +37,7 @@ export function QuickAdd({ plan, view, today, editing, from, onSave, onSaved, on
   const busy = useRef(false)
 
   const cents = parseCents(amount) ?? 0
+  const refund = (editing?.cents ?? 0) < 0
 
   // Real keyboards work too.
   useEffect(() => {
@@ -55,15 +55,17 @@ export function QuickAdd({ plan, view, today, editing, from, onSave, onSaved, on
     if (busy.current) return // a double tap must not save twice
     busy.current = true
     setFailed(false)
+    const { unsorted: _, place: _p, note: _n, ...kept } = editing ?? { unsorted: undefined, place: '', note: '' }
     const p: Purchase = {
+      source: 'quick',
+      createdAt: Date.now(),
+      ...kept, // where an imported one came from, so it isn't added again
       id: editing?.id ?? crypto.randomUUID(),
-      cents,
+      cents: refund ? -cents : cents,
       category: id,
       date,
       ...(place.trim() && { place: place.trim() }),
       ...(note.trim() && { note: note.trim() }),
-      source: 'quick',
-      createdAt: editing?.createdAt ?? Date.now(),
     }
     if (await onSave(p)) close(() => onSaved(p, !editing))
     else {
@@ -73,12 +75,12 @@ export function QuickAdd({ plan, view, today, editing, from, onSave, onSaved, on
   }
 
   const groups = [
-    { kind: 'discretionary', title: 'Discretionary', hint: 'Comes out of your block' },
+    { kind: 'discretionary', title: 'Discretionary', hint: 'Comes off your pile' },
     { kind: 'essential', title: 'Essential', hint: 'No limit' },
   ] as const
 
   return (
-    <Morph title={editing ? 'Edit purchase' : 'Add a purchase'} from={from} round={!editing} hideTitle={!editing} className="is-add" onClose={onClose} onLeave={onLeave}>
+    <Morph title={editing ? (refund ? 'Edit refund' : 'Edit purchase') : 'Add a purchase'} from={from} hideTitle={!editing} className={editing ? '' : 'is-add'} onClose={onClose} onLeave={onLeave}>
       {(close) => (
         <div className="scroll add">
           <div className="add-top pop" style={step(0)}>
@@ -99,8 +101,8 @@ export function QuickAdd({ plan, view, today, editing, from, onSave, onSaved, on
               <button key={k} type="button" onClick={() => { setNudge(false); setAmount((a) => pressKey(a, k)) }} aria-label={k === 'back' ? 'Delete last digit' : k === '.' ? 'Decimal point' : k}>
                 {k === 'back' ? (
                   <svg viewBox="0 0 28 20" width="28" height="20" aria-hidden="true">
-                    <path d="M9.5 1H25a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H9.5a2 2 0 0 1-1.5-.7L1 10l7-8.3A2 2 0 0 1 9.5 1z" fill="currentColor" opacity=".9" />
-                    <path d="M13.5 6.5l7 7m0-7l-7 7" stroke="var(--ground)" strokeWidth="2.2" strokeLinecap="round" />
+                    <path d="M9.5 1L1 10l8.5 9H27V1z" fill="currentColor" opacity=".9" />
+                    <path d="M13.5 6.5l7 7m0-7l-7 7" stroke="var(--ground)" strokeWidth="2.2" />
                   </svg>
                 ) : k}
               </button>

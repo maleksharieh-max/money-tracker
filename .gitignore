@@ -5,6 +5,7 @@
 *.xls
 *.numbers
 *.ofx
+money.txt
 *.qfx
 backup*.json
 *-backup*.json

@@ -1,5 +1,4 @@
 import type { CategoryId } from '../lib/categories'
-import type { Status } from '../lib/month'
 
 // Solid shapes drawn for this app, all on a 24 by 24 grid.
 const shapes: Record<CategoryId, string> = {
@@ -33,51 +32,18 @@ export function CategoryIcon({ id, size = 24 }: { id: CategoryId; size?: number 
   )
 }
 
-/** Three different shapes, so the state never depends on color: a round check, a level bar, an arrow. */
-export function StatusIcon({ status }: { status: Status }) {
-  return (
-    <svg className="status-icon" viewBox="0 0 26 26" width="26" height="26" aria-hidden="true">
-      {status === 'calm' && (
-        <>
-          <circle className="badge" cx="13" cy="13" r="12" />
-          <path className="mark" d="M7.5 13.5l4 4 7-8" />
-        </>
-      )}
-      {status === 'near' && (
-        <>
-          <rect className="badge" x="1" y="4" width="24" height="18" rx="6" />
-          <path className="mark" d="M7.5 13h11" />
-        </>
-      )}
-      {status === 'low' && (
-        <>
-          <path className="badge" d="M13 25L1.5 11.5H8V1h10v10.5h6.5z" />
-          <path className="mark" d="M13 6v8.5" />
-        </>
-      )}
-    </svg>
-  )
-}
-
 export const Cross = () => (
   <svg viewBox="0 0 22 22" width="22" height="22" aria-hidden="true">
-    <path d="M4.5 4.5l13 13M17.5 4.5l-13 13" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round" />
+    <path d="M4.5 4.5l13 13M17.5 4.5l-13 13" stroke="currentColor" strokeWidth="2.8" strokeLinecap="square" />
   </svg>
 )
 export const Plus = ({ size = 28 }: { size?: number }) => (
   <svg viewBox="0 0 28 28" width={size} height={size} aria-hidden="true">
-    <path d="M14 4v20M4 14h20" stroke="currentColor" strokeWidth="3.6" strokeLinecap="round" />
+    <path d="M14 4v20M4 14h20" stroke="currentColor" strokeWidth="4" />
   </svg>
 )
-export const ListIcon = () => (
-  <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true">
-    <path d="M3 4.5h4.5V9H3zm7.5.8H21v2.9H10.5zM3 9.8h4.5v4.400H3zm7.5.8H18v2.9h-7.5zM3 15h4.5v4.5H3zm7.5.8H21v2.9H10.5z" fill="currentColor" />
-  </svg>
-)
-/** Two sliders, for budgets. */
-export const SlidersIcon = () => (
-  <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" stroke="currentColor" strokeLinecap="round">
-    <path d="M7 3.5v17M17 3.5v17" strokeWidth="2.8" opacity=".45" />
-    <path d="M3.8 15h6.400M13.8 8.5h6.400" strokeWidth="4.6" />
+export const MenuIcon = () => (
+  <svg viewBox="0 0 26 26" width="26" height="26" aria-hidden="true">
+    <path d="M3 5h20v3.4H3zM3 11.3h20v3.4H3zM3 17.6h12V21H3z" fill="currentColor" />
   </svg>
 )

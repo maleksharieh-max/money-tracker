@@ -21,7 +21,7 @@ export function Purchases({ purchases, planFor, today, opening, from, message, o
   const days = [...new Set(list.map((p) => p.date))]
 
   return (
-    <Morph title="Purchases" from={from} onClose={onClose} onLeave={onLeave}>
+    <Morph title="All purchases" from={from} onClose={onClose} onLeave={onLeave}>
       {() => (<>
         <div className="scroll" tabIndex={0}>
           <div className="month-nav">
@@ -34,7 +34,7 @@ export function Purchases({ purchases, planFor, today, opening, from, message, o
             <div><dt>Essential</dt><dd>{money(sum('essential'))}</dd></div>
           </dl>
           {days.length === 0 && (
-            <p className="blank">{month === thisMonth ? 'Nothing here yet. Close this and tap Add a purchase after your next purchase.' : 'No purchases saved for this month.'}</p>
+            <p className="blank">{month === thisMonth ? 'Nothing here yet. Close this and tap Add after your next purchase.' : 'No purchases saved for this month.'}</p>
           )}
           {days.map((day) => (
             <section key={day} className="day">
@@ -46,7 +46,7 @@ export function Purchases({ purchases, planFor, today, opening, from, message, o
                       <CategoryIcon id={p.category} size={22} />
                       <span className="what">
                         {p.place || categoryName(p.category)}
-                        {(p.note || p.place) && <small>{p.note || categoryName(p.category)}</small>}
+                        {(p.note || p.place) && <small>{p.unsorted ? 'Not sorted yet' : p.note || categoryName(p.category)}</small>}
                       </span>
                       <span className="sum-cell">{money(p.cents, { alwaysCents: true })}</span>
                     </button>
@@ -66,6 +66,6 @@ export function Purchases({ purchases, planFor, today, opening, from, message, o
 
 const Chevron = ({ flip }: { flip?: boolean }) => (
   <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" style={flip ? { transform: 'scaleX(-1)' } : undefined}>
-    <path d="M15 4.5L7.5 12l7.5 7.5" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
+    <path d="M15 4.5L7.5 12l7.5 7.5" fill="none" stroke="currentColor" strokeWidth="3" />
   </svg>
 )

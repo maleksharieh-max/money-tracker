@@ -1,21 +1,24 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { BlockScreen, type BlockView } from './components/BlockScreen'
 import { Budgets } from './components/Budgets'
-import { Home, type TileName } from './components/Home'
+import { Card } from './components/Card'
+import { Home } from './components/Home'
+import { Menu, type PageName } from './components/Menu'
 import { NOT_SAVED } from './components/Morph'
-import { EssentialsPage, SafePage, SavingsPage } from './components/Pages'
 import { Purchases } from './components/Purchases'
 import { QuickAdd } from './components/QuickAdd'
 import { InstallFirst, Setup } from './components/Setup'
-import { categoryName } from './lib/categories'
+import { Sort } from './components/Sort'
+import { categoryName, type CategoryId } from './lib/categories'
 import { toDay, type Day } from './lib/dates'
-import { askToKeepData, deletePurchase, loadAll, savePlan, savePurchase, saveSetup, type Everything } from './lib/db'
+import { askToKeepData, deletePurchase, loadAll, savePlan, savePurchase, saveImport, saveSetup, saveSorted, undoImport, type Everything } from './lib/db'
+import { toSort, type Batch, type Changes, type Pile } from './lib/intake'
 import { money } from './lib/money'
+import { placeKey } from './lib/places'
 import { describe, planFor, quietStreak, viewMonth, type Plan, type Purchase } from './lib/month'
 
 type From = () => HTMLElement | null
-/** One screen can be open over the dashboard, and adding or editing can open over that. */
-type Screen = { name: 'block'; start: BlockView } | { name: 'safe' | 'essentials' | 'savings' | 'purchases' | 'budgets'; from: From }
+/** One page can be open over the home page, and adding or editing can open over that. */
+type Screen = { name: PageName; from: From }
 type Entry = { from: From; editing?: Purchase }
 type Toast = { text: string; undo?: () => void; key: number }
 
@@ -48,8 +51,7 @@ export function App() {
   const [entry, setEntry] = useState<Entry | null>(null)
   // True from the moment something opens until the moment it starts to close.
   const [behind, setBehind] = useState(false)
-  const [source, setSource] = useState<TileName | null>(null)
-  const main = useRef<HTMLButtonElement>(null)
+  const [menu, setMenu] = useState<From | null>(null)
   const [toast, setToast] = useState<Toast | null>(null)
   const toastKey = useRef(0)
 
@@ -68,9 +70,9 @@ export function App() {
   const say = (text: string, undo?: () => void) => setToast({ text, undo, key: ++toastKey.current })
   const forward = useCallback(() => setBehind(false), [])
   const stay = useCallback(() => {}, [])
-  const closeScreen = useCallback(() => { setScreen(null); setSource(null) }, [])
+  const closeScreen = useCallback(() => setScreen(null), [])
+  const closeMenu = useCallback(() => setMenu(null), [])
   const closeEntry = useCallback(() => setEntry(null), [])
-  const mainTile = useCallback(() => main.current, [])
 
   /** Runs a save and says so plainly if the phone refuses it. */
   async function attempt(work: () => Promise<unknown>): Promise<boolean> {
@@ -141,44 +143,65 @@ export function App() {
 
   const words = describe(view, quietStreak(plan, data.purchases, today, data.startedOn ?? today), money)
 
-  function show(next: Screen, tile: TileName | null) {
-    setToast(null)
-    setSource(tile)
-    setScreen(next)
-    setBehind(true)
-  }
+  const waiting = toSort(data.purchases).length
+
   function openEntry(next: Entry) {
     setToast(null)
     setEntry(next)
     setBehind(true)
   }
-  const page = { plan, view, onClose: closeScreen, onLeave: forward }
-  // An open screen covers everything outside it, so the message has to sit inside whichever is showing.
+  function openMenu(from: From) {
+    setToast(null)
+    setMenu(() => from)
+    setBehind(true)
+  }
+  /** Pages open out of their row in the menu. Once one covers the menu, the menu is put away, so closing goes straight home. */
+  function openPage(name: PageName, row: HTMLElement) {
+    const button = menu
+    setScreen({ name, from: () => (row.isConnected ? row : (button?.() ?? null)) })
+    setTimeout(closeMenu, 560)
+  }
+
+  async function bringIn(c: Changes) {
+    const ok = await attempt(() => saveImport(c))
+    if (ok) {
+      load()
+      const [n, joined] = [c.batch.added.length, c.batch.before.length]
+      say(n ? `Added ${n} ${n === 1 ? 'purchase' : 'purchases'}` : `Joined ${joined} ${joined === 1 ? 'purchase' : 'purchases'}`)
+    }
+    return ok
+  }
+  async function takeBack(b: Batch) {
+    const ok = await attempt(() => undoImport(b))
+    if (ok) load()
+    return ok
+  }
+  async function sort(pile: Pile, category: CategoryId) {
+    const done = pile.items.map(({ unsorted: _, ...p }) => ({ ...p, category }))
+    const key = placeKey(pile.place)
+    const ok = await attempt(() => saveSorted(key, category, done))
+    if (ok) setData((d) => d && { ...d, learned: { ...d.learned, [key]: category }, purchases: [...d.purchases.filter((p) => !done.some((x) => x.id === p.id)), ...done] })
+    return ok
+  }
+
+  const close = { onClose: closeScreen, onLeave: forward }
+  // An open page covers everything outside it, so the message has to sit inside whichever is showing.
   const message = <ToastBar toast={toast} onDone={() => setToast(null)} />
 
   return (
     <>
-      <Home plan={plan} view={view} words={words} behind={behind} source={source} main={main}
-        onTile={(name, el) => {
-          if (name === 'main') show({ name: 'block', start: 0 }, 'main')
-          else if (name === 'types') show({ name: 'block', start: 1 }, 'main')
-          else if (name === 'days') show({ name: 'block', start: 2 }, 'main')
-          else show({ name, from: () => el }, name)
-        }}
-        onDock={(name, el) => (name === 'add' ? openEntry({ from: () => el }) : show({ name, from: () => el }, null))}
-      />
-      {screen?.name !== 'block' && screen?.name !== 'purchases' && message}
-      {screen?.name === 'block' && (
-        <BlockScreen start={screen.start} plan={plan} view={view} words={words} purchases={data.purchases} today={today} tile={mainTile} message={message}
-          onAdd={(from) => openEntry({ from })} onEdit={(editing, from) => openEntry({ editing, from })} onLeave={forward} onClose={closeScreen} />
+      <Home plan={plan} view={view} words={words} purchases={data.purchases} today={today} behind={behind} waiting={waiting} message={screen ? null : message}
+        onAdd={(from) => openEntry({ from })} onEdit={(editing, from) => openEntry({ editing, from })} onMenu={openMenu} />
+      {menu && <Menu view={view} waiting={waiting} from={menu} onOpen={openPage} onClose={closeMenu} onLeave={forward} />}
+      {screen?.name === 'budgets' && <Budgets plan={plan} from={screen.from} onSave={changePlan} {...close} />}
+      {screen?.name === 'sort' && <Sort plan={plan} purchases={data.purchases} today={today} from={screen.from} onSort={sort} {...close} />}
+      {screen?.name === 'card' && (
+        <Card purchases={data.purchases} seen={data.seen} learned={data.learned} opening={data.opening} last={data.lastImport} today={today} from={screen.from}
+          onImport={bringIn} onUndo={takeBack} {...close} />
       )}
-      {screen?.name === 'safe' && <SafePage {...page} from={screen.from} />}
-      {screen?.name === 'essentials' && <EssentialsPage {...page} from={screen.from} />}
-      {screen?.name === 'savings' && <SavingsPage {...page} from={screen.from} />}
-      {screen?.name === 'budgets' && <Budgets plan={plan} from={screen.from} onSave={changePlan} onClose={closeScreen} onLeave={forward} />}
       {screen?.name === 'purchases' && (
         <Purchases purchases={data.purchases} opening={data.opening} planFor={(m) => planFor(data.plans, m) ?? plan} today={today} from={screen.from} message={message}
-          onEdit={(editing, from) => openEntry({ editing, from })} onClose={closeScreen} onLeave={forward} />
+          onEdit={(editing, from) => openEntry({ editing, from })} {...close} />
       )}
       {entry && (
         <QuickAdd plan={plan} view={view} today={today} editing={entry.editing} from={entry.from}
