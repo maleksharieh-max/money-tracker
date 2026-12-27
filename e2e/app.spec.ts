@@ -23,7 +23,9 @@ const solid = (page: Page) =>
 
 test('an iPhone is told to install first, because Safari data does not carry over', async ({ page }) => {
   await page.goto('./')
-  await expect(page.getByRole('heading', { name: 'Put it on your home screen' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Turn this into an app' })).toBeVisible()
+  await skipInstallNote(page)
+  await expect(page.getByRole('heading', { name: 'Set up your month' })).toBeVisible()
 })
 
 test('setup, then even a small purchase takes a visible bite', async ({ page }) => {
@@ -31,7 +33,8 @@ test('setup, then even a small purchase takes a visible bite', async ({ page }) 
   await expect(says(page)).toContainText(/\$620 left of \$620/)
   const before = await solid(page)
   await add(page, '6.25', 'Eating out')
-  await expect(page.getByText('Saved $6.25, Eating out')).toBeVisible()
+  await expect(page.locator('.toast')).toHaveText('$6.25Eating out')
+  await expect(page.getByText('Undo')).toHaveCount(0)
   await expect(says(page)).toContainText(/\$613\.75 left/)
   await page.waitForTimeout(1500)
   expect(before - (await solid(page))).toBeGreaterThan(0.002)
@@ -42,17 +45,8 @@ test('essentials are added up but never touch the pile', async ({ page }) => {
   await add(page, '87.40', 'Subs and tech')
   await add(page, '12', 'Transit')
   await expect(says(page)).toContainText(/\$620 left of \$620/)
-  await page.getByRole('button', { name: 'Menu' }).click()
+  await page.getByRole('button', { name: 'More' }).click()
   await expect(page.getByRole('dialog')).toContainText('$99.40 essential')
-})
-
-test('undo puts it back', async ({ page }) => {
-  await setUp(page)
-  await add(page, '19.99', 'Fun')
-  await page.getByRole('button', { name: 'Undo' }).click()
-  await expect(says(page)).toContainText(/\$620 left/)
-  await page.reload()
-  await expect(says(page)).toContainText(/\$620 left/)
 })
 
 test('a fast double tap saves once', async ({ page }) => {
@@ -135,44 +129,72 @@ test('a purchase can be changed and deleted', async ({ page }) => {
   await expect(edit).toBeHidden()
   await list.getByRole('button', { name: /Corner shop/ }).click()
   await edit.getByRole('button', { name: 'Delete', exact: true }).click()
+  await edit.getByRole('button', { name: 'Tap again to delete' }).click()
   await expect(edit).toBeHidden()
   await expect(list.getByText('Nothing here yet')).toBeVisible()
-  await list.getByRole('button', { name: 'Undo' }).click()
-  await expect(list.getByRole('button', { name: /Corner shop/ })).toBeVisible()
   await shut(page)
-  await expect(says(page)).toContainText(/\$617 left/)
+  await expect(says(page)).toContainText(/\$620 left/)
 })
 
-test('the pile is dealt into types, then stands up as days', async ({ page }) => {
+test('the pile tips over into spending, then stands up as days', async ({ page }) => {
   await page.clock.setFixedTime(new Date('2030-04-18T14:00:00-04:00'))
   await setUp(page)
-  const budgets = await open(page, /Budgets/, 'Budgets')
-  for (const [name, amount] of [['Shopping', '130'], ['Fun', '90'], ['Other', '90']]) await budgets.getByLabel(`${name} limit`).fill(amount)
-  await budgets.getByRole('button', { name: 'Save budgets' }).click()
-  await expect(page.getByRole('dialog')).toBeHidden()
   await add(page, '16.40', 'Eating out')
+  await add(page, '30', 'Shopping')
+  await add(page, '12', 'Transit')
   await page.waitForTimeout(1200)
+  await expect(page.locator('.words:not(.on-pile) .amount-block')).toContainText('$47 spent')
   expect(await shapesAcross(page, 0.6)).toBe(1) // one pile
-  await page.getByRole('button', { name: 'Types', exact: true }).click()
+  await page.getByRole('button', { name: 'Spending' }).click()
   await page.waitForTimeout(1400)
-  expect(await shapesAcross(page, 0.6, 1)).toBe(4) // one per kind of spending
-  await page.getByRole('button', { name: 'Days', exact: true }).click()
+  const list = page.locator('.spend-list')
+  await expect(page.locator('.spend-words')).toContainText('$47spent in April')
+  await expect(list).toContainText('From your limit$46.40')
+  await expect(list).toContainText('Essentials, no limit$12.00')
+  await expect(list.locator('.line-name')).toHaveText(['Shopping1 purchase', 'Eating out1 purchase, $213 left', 'Transit1 purchase'])
+  await page.getByRole('button', { name: 'Days' }).click()
   await page.waitForTimeout(1400)
   expect(await shapesAcross(page, 0.55, 1)).toBe(18) // one per day so far
-  await expect(page.locator('.day-words')).toContainText('left today, $16.40 spent')
+  await expect(page.locator('.day-words')).toContainText('left today, $46.40 spent')
   await expect(page.locator('.day-list')).toContainText('Eating out')
   await add(page, '3.60', 'Eating out')
-  await expect(page.locator('.day-words')).toContainText('$20 spent')
+  await expect(page.locator('.day-words')).toContainText('$50 spent')
 })
 
-test('dragging sideways turns the pile into types', async ({ page }) => {
+test('moving a purchase teaches the app where that place goes', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2030-04-18T14:00:00-04:00'))
+  await setUp(page)
+  const bring = async (...rows: [string, string, string][]) => {
+    const card = await open(page, /Card purchases/, 'Card purchases')
+    await card.locator('input[type=file]').setInputFiles(bank(...rows))
+    await card.getByRole('button', { name: /^Add \d/ }).click()
+    await expect(page.getByRole('dialog')).toBeHidden()
+  }
+  await bring(['4/9/2030', 'MAPLE GRILL', '-20.00'], ['4/10/2030', 'BLUE DOOR STUDIO', '-10.00'], ['4/11/2030', 'BLUE DOOR STUDIO', '-15.00'])
+  await page.getByRole('button', { name: 'Spending' }).click()
+  const list = page.locator('.spend-list')
+  await expect(list.locator('.line-name')).toHaveText(['Other2 purchases', 'Eating out1 purchase, $210 left']) // the grill sorted itself
+  await expect(list.getByRole('button', { name: /1 new place/ })).toBeVisible()
+  await list.getByRole('button', { name: /^Other/ }).click()
+  await list.getByRole('button', { name: /Blue Door Studio.*10\.00/ }).click()
+  const edit = page.getByRole('dialog', { name: 'Edit purchase' })
+  await edit.getByRole('button', { name: /^Fun/ }).click()
+  await edit.getByRole('button', { name: 'Save changes' }).click()
+  await expect(page.locator('.toast')).toHaveText('Blue Door Studio goes to Fun from now on')
+  await expect(list.locator('.line-name')).toHaveText(['Fun2 purchases', 'Eating out1 purchase, $210 left'])
+  await expect(list.getByRole('button', { name: /new place/ })).toHaveCount(0)
+  await bring(['4/12/2030', 'BLUE DOOR STUDIO', '-5.00'])
+  await expect(list.locator('.line-name').first()).toHaveText('Fun3 purchases')
+})
+
+test('dragging sideways turns the page', async ({ page }) => {
   await setUp(page)
   await page.mouse.move(330, 300)
   await page.mouse.down()
   await page.mouse.move(200, 300, { steps: 6 })
   await page.mouse.move(90, 300, { steps: 6 })
   await page.mouse.up()
-  await expect(page.getByRole('button', { name: 'Types', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByRole('button', { name: 'Spending' })).toHaveAttribute('aria-pressed', 'true')
 })
 
 test('safe to spend goes down by what was spent today', async ({ page }) => {
@@ -195,7 +217,7 @@ test('a bank file is previewed, joined, saved once, and can be undone', async ({
     ['4/18/2030', 'STARBUCKS 0412', '-6.40'], // typed in already
     ['4/18/2030', 'PIZZA PLACE', '-23.00'], // typed in without the tip
     ['4/16/2030', 'PRESTO APPL/QW12ER', '-3.30'], ['4/16/2030', 'PRESTO APPL/QW12ER', '-3.30'], // two real trips
-    ['4/15/2030', 'BLUE DOOR BOOKS', '-35.50'],
+    ['4/15/2030', 'BLUE DOOR STUDIO', '-35.50'],
     ['4/12/2030', 'PAYMENT - THANK YOU', '410.00'],
     ['4/10/2030', 'UNIQLO CANADA', '-60.00'], ['4/11/2030', 'UNIQLO CANADA', '15.00'],
   )
@@ -243,11 +265,12 @@ test('new places are sorted once and remembered', async ({ page }) => {
     await card.getByRole('button', { name: /^Add \d/ }).click()
     await expect(page.getByRole('dialog')).toBeHidden()
   }
-  await bring(['4/9/2030', 'BLUE DOOR BOOKS', '-10.00'], ['4/10/2030', 'BLUE DOOR BOOKS', '-12.00'], ['4/11/2030', 'RIVER GYM', '-30.00'])
-  await expect(page.getByRole('button', { name: 'Menu, 2 to sort' })).toBeVisible()
+  await bring(['4/9/2030', 'BLUE DOOR STUDIO', '-10.00'], ['4/10/2030', 'BLUE DOOR STUDIO', '-12.00'], ['4/11/2030', 'RIVER HOUSE', '-30.00'])
   await expect(says(page)).toContainText(/\$568 left/)
-  const sort = await open(page, /Sort 2 places/, 'Where does this go?')
-  await expect(sort).toContainText('Blue Door Books')
+  await page.getByRole('button', { name: 'Spending' }).click()
+  await page.getByRole('button', { name: /2 new places/ }).click()
+  const sort = page.getByRole('dialog', { name: 'Where does this go?' })
+  await expect(sort).toContainText('Blue Door Studio')
   await page.waitForTimeout(500)
 
   // Drag the first card onto Fun
@@ -258,14 +281,14 @@ test('new places are sorted once and remembered', async ({ page }) => {
   await page.mouse.move(to.x + 40, to.y + 25, { steps: 8 })
   await expect(sort.locator('[data-bin=fun]')).toHaveClass('is-over')
   await page.mouse.up()
-  await expect(sort).toContainText('River Gym')
+  await expect(sort).toContainText('River House')
   // Tap for the second one
   await sort.getByRole('button', { name: 'Fitness' }).click()
   await page.getByRole('button', { name: 'Back to my month' }).click()
   await expect(page.getByRole('dialog')).toBeHidden()
   await expect(says(page)).toContainText(/\$598 left/) // the gym is essential
-  await bring(['4/16/2030', 'RIVER GYM', '-30.00'])
-  await expect(page.getByRole('button', { name: 'Menu', exact: true })).toBeVisible()
+  await bring(['4/16/2030', 'RIVER HOUSE', '-30.00'])
+  await expect(page.getByRole('button', { name: /new place/ })).toHaveCount(0)
   await expect(says(page)).toContainText(/\$598 left/)
 })
 
@@ -321,7 +344,7 @@ test('a new month starts full by itself, even if the app was left open', async (
   await expect(says(page)).toContainText(/\$620 left/)
 })
 
-const PAGES: [RegExp, string][] = [[/Card purchases/, 'Card purchases'], [/All purchases/, 'All purchases'], [/Budgets/, 'Budgets']]
+const PAGES: [RegExp, string][] = [[/Card purchases/, 'Card purchases'], [/All purchases/, 'All purchases'], [/Budgets/, 'Budgets'], [/Turn this into an app/, 'Turn this into an app']]
 
 test('nothing on any screen talks to another website', async ({ page }) => {
   const outside: string[] = []
@@ -380,21 +403,21 @@ for (const look of ['dark', 'light'] as const) {
     await add(page, '9', 'Fun')
     await page.waitForTimeout(300)
     await check('home')
-    for (const view of ['Types', 'Days']) {
+    for (const view of ['Spending', 'Days']) {
       await page.getByRole('button', { name: view, exact: true }).click()
       await check(view)
     }
     await page.getByRole('button', { name: 'Add a purchase' }).click()
     await check('add')
     await shut(page)
-    await page.getByRole('button', { name: 'Menu' }).click()
+    await page.getByRole('button', { name: 'More' }).click()
     await check('menu')
     await shut(page)
     for (const [row, title] of PAGES) {
       await open(page, row, title)
       await check(title)
       if (title === 'Card purchases') {
-        await page.locator('input[type=file]').setInputFiles(bank([new Date().toLocaleDateString('en-US'), 'BLUE DOOR BOOKS', '-5.00']))
+        await page.locator('input[type=file]').setInputFiles(bank([new Date().toLocaleDateString('en-US'), 'BLUE DOOR STUDIO', '-5.00']))
         await check('preview')
         await page.getByRole('button', { name: 'Add 1 purchase' }).click()
         await expect(page.getByRole('dialog')).toBeHidden()

@@ -23,8 +23,8 @@ group('reading what the iPhone sends', () => {
   })
   test.each([
     ['You spent $12.50 at BURGER PLACE with your card ending in 1234.', 1250, 'BURGER PLACE'],
-    ['Purchase alert\nA purchase of $1,012.50 was made at Blue Door Books on Apr 9, 2030 at 7:05 PM.', 101250, 'Blue Door Books'],
-    ['Card purchase\nBLUE DOOR BOOKS $35.50', 3550, null],
+    ['Purchase alert\nA purchase of $1,012.50 was made at Blue Door Studio on Apr 9, 2030 at 7:05 PM.', 101250, 'Blue Door Studio'],
+    ['Card purchase\nBLUE DOOR STUDIO $35.50', 3550, null],
     ['Approved: $8.40 at SQ *GREEN CUP TORONTO ON on card 1234. Available credit: $900.00', 840, 'SQ *GREEN CUP TORONTO'],
     ['Your available balance is $900.00 after a $22.10 purchase from TINYSHOP.COM', 2210, 'TINYSHOP.COM'],
     ['A purchase over $1.00 was made. $18.90 at Pizza Place, 7:05 PM', 1890, 'Pizza Place'],
@@ -66,9 +66,9 @@ group('turning it into purchases', () => {
   const msg = (id: string, text: string, at = noon): Arrival => ({ id: `item:${id}`, at, text })
 
   test('known places are sorted, new ones wait to be sorted, learned ones are remembered', () => {
-    const out = arrive([msg('1', 'STARBUCKS #4411 | $6.25'), msg('2', 'Blue Door Books | $20'), msg('3', 'Red Window | $5')], [], { 'RED WINDOW': 'fun' })
+    const out = arrive([msg('1', 'STARBUCKS #4411 | $6.25'), msg('2', 'Blue Door Studio | $20'), msg('3', 'Red Window | $5')], [], { 'RED WINDOW': 'fun' })
     expect(out.map((o) => o.kind === 'purchase' && [o.purchase.place, o.purchase.category, o.purchase.unsorted, o.purchase.date])).toEqual([
-      ['Starbucks', 'eating', undefined, '2030-04-18'], ['Blue Door Books', 'other', true, '2030-04-18'], ['Red Window', 'fun', undefined, '2030-04-18'],
+      ['Starbucks', 'eating', undefined, '2030-04-18'], ['Blue Door Studio', 'other', true, '2030-04-18'], ['Red Window', 'fun', undefined, '2030-04-18'],
     ])
   })
   test('a tap and the bank alert for it are one purchase', () => {
@@ -124,7 +124,7 @@ group('the words in the ping', () => {
     expect(words('PRESTO | $3.30')).toEqual({ title: '$3.30 at PRESTO', body: 'Essential, so your limit didn\u2019t move. $620 left.' })
   })
   test('a new place, a used up month, a test and a skipped alert', () => {
-    expect(words('Blue Door Books | $20').body).toMatch(/New place, open to sort it\.$/)
+    expect(words('Blue Door Studio | $20').body).toMatch(/New place, open to sort it\.$/)
     expect(words('Starbucks | $6.25', [spent(61900)]).body).toBe('This month\u2019s limit is used up. Fresh start in 13 days.')
     expect(words('').title).toBe('It works')
     expect(words('Your payment of $200.00 was received')).toEqual({ title: 'Not counted', body: 'It\u2019s about paying off the card.' })

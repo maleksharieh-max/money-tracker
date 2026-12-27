@@ -8,7 +8,7 @@ import { clamp, easeInOut, lerp } from './motion'
  * The top sheet gets narrower as it is used, so even a small purchase takes a visible bite.
  *
  *   view 0  one pile, with savings underneath
- *   view 1  the sheets are dealt into one pile per kind of spending
+ *   view 1  the pile tips over into a strip: gray for what's spent, green for what's left
  *   view 2  the sheets stand up: what was left at the end of each day
  * The same sheets move between the views. Nothing fades to an unrelated chart.
  */
@@ -20,8 +20,6 @@ export const TONES: Record<Status, Tone> = {
   near: [[255, 204, 77, 1], [236, 158, 20, 1]],
   low: [[255, 128, 104, 1], [230, 72, 47, 1]],
 }
-/** Gray, for money that is already gone. Green, yellow and red always mean what's left. */
-const SPENT: Tone = [[172, 182, 178, 1], [116, 127, 122, 1]]
 export const css = (c: RGBA, alpha = 1) => `rgba(${Math.round(c[0])},${Math.round(c[1])},${Math.round(c[2])},${c[3] * alpha})`
 
 export type Column = { id: CategoryId; name: string; limit: number | undefined; used: number; rest: number; status: Status }
@@ -51,15 +49,10 @@ export type Scene = {
   tone: Tone
   course: number[]
   lineByDay: number[]
-  /** With a limit, the share still left. Without one there is no "left", so it shows what was spent. */
-  columns: { share: number; tone: Tone; limited: boolean }[]
-  pace: number
 }
 
-export function sceneFor(plan: Plan, view: MonthView, columns: Column[]): Scene {
+export function sceneFor(plan: Plan, view: MonthView): Scene {
   const spendable = plan.tank - plan.save
-  // Half the month's money fills a column, unless one kind of spending has already passed that.
-  const most = Math.max(spendable / 2, ...columns.map((c) => (c.limit ? 0 : c.used * 1.1)))
   return {
     days: view.days,
     past: view.days - view.daysLeft + 1,
@@ -69,8 +62,6 @@ export function sceneFor(plan: Plan, view: MonthView, columns: Column[]): Scene 
     tone: TONES[view.status],
     course: view.course.map((c) => clamp(c / plan.tank)),
     lineByDay: view.course.map((_, i) => (plan.save + (spendable * (view.days - 1 - i)) / view.days) / plan.tank),
-    columns: columns.map((c) => (c.limit ? { share: clamp(c.rest / c.limit), tone: TONES[c.status], limited: true } : { share: clamp(c.used / most), tone: SPENT, limited: false })),
-    pace: (view.daysLeft - 1) / view.days,
   }
 }
 
@@ -79,7 +70,7 @@ const mixTone = (a: Tone, b: Tone, t: number): Tone => [mix(a[0], b[0], t), mix(
 
 /** Partway between two moments, for when a purchase changes everything at once. */
 export function blend(a: Scene, b: Scene, t: number): Scene {
-  if (t >= 1 || a.days !== b.days || a.columns.length !== b.columns.length) return b
+  if (t >= 1 || a.days !== b.days) return b
   return {
     ...b,
     sheets: lerp(a.sheets, b.sheets, t),
@@ -87,7 +78,6 @@ export function blend(a: Scene, b: Scene, t: number): Scene {
     saveShare: lerp(a.saveShare, b.saveShare, t),
     tone: mixTone(a.tone, b.tone, t),
     course: a.course.map((v, i) => lerp(v, b.course[i], t)),
-    columns: a.columns.map((c, i) => ({ share: lerp(c.share, b.columns[i].share, t), tone: mixTone(c.tone, b.columns[i].tone, t), limited: b.columns[i].limited })),
   }
 }
 
@@ -99,15 +89,15 @@ export type Frame = {
   top: number
   base: number
   v: number
-  types: { base: number; tall: number }
+  /** Going straight between the month and the days, without stopping at the strip in between. */
+  direct?: boolean
+  strip: { top: number; tall: number }
   days: { base: number; tall: number }
-  colors: { ghost: string; ink: string; soft: string; tag: string; tagInk: string; save: string; saveInk: string }
+  colors: { ghost: string; ink: string; soft: string; spent: string; tag: string; tagInk: string; save: string; saveInk: string }
   saveLabel: string
 }
 
 export const PAD = 20
-export const GAP = 10
-export const columnWidth = (w: number, n: number) => (w - PAD * 2 - GAP * (n - 1)) / n
 
 /** Heights inside the pile. Shared with the words, which stand on top of it. */
 export function pileShape(s: Scene, f: Pick<Frame, 'top' | 'base'>) {
@@ -125,6 +115,14 @@ type Slab = { x: number; y: number; w: number; h: number; c: RGBA; seam: number 
 /** The same small differences every time, so the pile looks stacked by hand but never moves. */
 const uneven = (i: number) => ((i * 7919) % 11) / 11
 
+/** The strip is the whole month's money lying down, with savings at the far end. */
+function strip(s: Scene, f: Frame) {
+  const all = f.w - PAD * 2
+  const save = s.saveShare * all
+  const spend = all - save - (save ? 2 : 0)
+  return { save, spend, step: spend / s.days }
+}
+
 function place(s: Scene, f: Frame, view: number, i: number): Slab {
   const n = s.days
   if (view === 0) {
@@ -135,15 +133,10 @@ function place(s: Scene, f: Frame, view: number, i: number): Slab {
     return { x: 0, y: floor - (i + 1) * sheet, w: (f.right - uneven(i) * 3.5) * clamp(s.sheets - i), h: sheet, c, seam: 1 }
   }
   if (view === 1) {
-    const k = Math.max(1, s.columns.length)
-    const cw = columnWidth(f.w, k)
-    const col = i % k
-    const row = Math.floor(i / k)
-    const rows = Math.ceil((n - col) / k)
-    const { share, tone } = s.columns[col] ?? { share: 0, tone: s.tone, limited: true }
-    const each = f.types.tall / rows
-    const h = each * clamp(share * rows - row)
-    return { x: PAD + col * (cw + GAP), y: f.types.base - row * each - h, w: cw, h, c: mix(tone[1], tone[0], row / Math.max(1, rows - 1)), seam: 1 }
+    const { step, spend } = strip(s, f)
+    const w = (step - 1.6) * clamp(s.sheets - i)
+    const c = mix(s.tone[1], s.tone[0], 0.25 + (0.75 * i) / n)
+    return { x: PAD + spend - i * step - 1.6 - w, y: f.strip.top, w, h: f.strip.tall, c, seam: 0 }
   }
   const step = (f.w - PAD * 2) / n
   const h = f.days.tall * s.course[i]
@@ -154,43 +147,65 @@ function place(s: Scene, f: Frame, view: number, i: number): Slab {
 
 export function drawPile(g: CanvasRenderingContext2D, s: Scene, f: Frame) {
   const n = s.days
-  const from = Math.min(1, Math.floor(f.v))
-  const t = f.v - from
+  const from = f.direct ? 0 : Math.min(1, Math.floor(f.v))
+  const to = f.direct ? 2 : from + 1
+  const t = f.direct ? f.v / 2 : f.v - from
   const month = clamp(1 - f.v * 1.6)
-  const types = clamp(1 - Math.abs(f.v - 1) * 1.4)
   const days = clamp((f.v - 1.4) / 0.6)
   const { saveH, floor, sheet } = pileShape(s, f)
+  const lying = strip(s, f)
 
-  // Where sheets used to be
-  g.fillStyle = f.colors.ghost
-  if (month > 0) {
-    g.globalAlpha = month
-    for (let i = Math.floor(s.sheets); i < n; i++) g.fillRect(0, floor - (i + 1) * sheet + 1.2, f.right - uneven(i) * 3.5, sheet - 1.2)
-    if (saveH) g.fillRect(0, f.base - saveH, f.right, saveH)
-  }
-  if (types > 0) {
-    g.globalAlpha = types
-    const cw = columnWidth(f.w, Math.max(1, s.columns.length))
-    s.columns.forEach((_, i) => g.fillRect(PAD + i * (cw + GAP), f.types.base - f.types.tall, cw, f.types.tall))
+  // Sheets already used. In the pile they are the dark space above it. Lying down they turn gray and count as spent.
+  if (f.v < 2) {
+    for (let i = Math.floor(s.sheets); i < n; i++) {
+      const tip = f.direct ? 0 : clamp(f.v)
+      const u = easeInOut(clamp(tip * 1.45 - (0.45 * (n - 1 - i)) / (n - 1)))
+      const gone = 1 - clamp(s.sheets - i)
+      const y = lerp(floor - (i + 1) * sheet + 1.2, f.strip.top, u)
+      const w = lerp(f.right - uneven(i) * 3.5, (lying.step - 1.6) * gone, u)
+      const h = lerp(sheet - 1.2, f.strip.tall, u)
+      const x = lerp(0, PAD + lying.spend - (i + 1) * lying.step, u)
+      const fade = f.direct ? month : f.v > 1 ? clamp((1.5 - f.v) * 2) : 1
+      g.globalAlpha = fade * (1 - u)
+      g.fillStyle = f.colors.ghost
+      if (g.globalAlpha > 0.01) g.fillRect(x, y, w, h)
+      g.globalAlpha = fade * u
+      g.fillStyle = f.colors.spent
+      if (g.globalAlpha > 0.01) g.fillRect(x, y, w, h)
+    }
   }
   g.globalAlpha = 1
 
-  // Savings slide out of the way when the pile is dealt out.
-  if (saveH && f.v < 1) {
-    const out = -f.right * easeInOut(clamp(f.v * 1.5))
+  // Savings sit under the pile, and at the far end of the strip.
+  if (saveH && f.v < 2) {
+    const u = easeInOut(clamp(f.direct ? 0 : f.v * 1.25))
+    const away = f.direct ? easeInOut(clamp(f.v * 0.9)) : easeInOut(clamp(f.v - 1))
+    const x = lerp(0, f.w - PAD - lying.save, u) - (f.direct ? f.right * away : 0)
+    const y = lerp(f.base - saveH, f.strip.top, u)
+    const w = lerp(f.right, lying.save, u)
+    const h = lerp(saveH, f.strip.tall, u)
+    g.globalAlpha = f.direct ? 1 : 1 - away
+    g.fillStyle = s.saved < 1 ? (u > 0.5 ? f.colors.spent : f.colors.ghost) : 'transparent'
+    g.fillRect(x, y, w, h)
     g.fillStyle = f.colors.save
-    g.fillRect(out, f.base - saveH, f.right * s.saved, saveH)
-    g.fillStyle = s.saved > 0.45 ? f.colors.saveInk : f.colors.ink
-    g.font = "600 16px 'Archivo', sans-serif"
-    g.textAlign = 'left'
-    g.textBaseline = 'middle'
-    g.fillText(f.saveLabel, out + PAD, f.base - saveH / 2 + 1)
+    const kept = w * s.saved
+    g.fillRect(u > 0.5 ? x + w - kept : x, y, kept, h)
+    const label = clamp(1 - f.v * 3.5)
+    if (label > 0) {
+      g.globalAlpha = label
+      g.fillStyle = s.saved > 0.45 ? f.colors.saveInk : f.colors.ink
+      g.font = "600 16px 'Archivo', sans-serif"
+      g.textAlign = 'left'
+      g.textBaseline = 'middle'
+      g.fillText(f.saveLabel, x + PAD, y + h / 2 + 1)
+    }
+    g.globalAlpha = 1
   }
 
   for (let i = 0; i < n; i++) {
     const u = easeInOut(clamp(t * 1.45 - (0.45 * i) / (n - 1)))
     const a = place(s, f, from, i)
-    const b = u ? place(s, f, from + 1, i) : a
+    const b = u ? place(s, f, to, i) : a
     const x = lerp(a.x, b.x, u)
     const y = lerp(a.y, b.y, u)
     const w = lerp(a.w, b.w, u)
@@ -208,23 +223,7 @@ export function drawPile(g: CanvasRenderingContext2D, s: Scene, f: Frame) {
     }
   }
 
-  // Today's mark on the piles and across the days
-  g.strokeStyle = f.colors.ink
-  g.lineWidth = 2.4
-  if (types > 0) {
-    const cw = columnWidth(f.w, Math.max(1, s.columns.length))
-    const y = f.types.base - s.pace * f.types.tall
-    s.columns.forEach((c, i) => {
-      if (!c.limited) return // no limit, so no pace to keep
-      const x = PAD + i * (cw + GAP)
-      g.globalAlpha = types
-      g.strokeStyle = c.share > s.pace ? '#06140d' : f.colors.ink
-      g.beginPath()
-      g.moveTo(x, y)
-      g.lineTo(x + cw, y)
-      g.stroke()
-    })
-  }
+  // Today's pace across the days
   if (days > 0) {
     const step = (f.w - PAD * 2) / n
     g.globalAlpha = days

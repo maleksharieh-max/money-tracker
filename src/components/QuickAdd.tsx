@@ -35,6 +35,7 @@ export function QuickAdd({ plan, view, today, editing, from, onSave, onSaved, on
   const [nudge, setNudge] = useState(false)
   const [failed, setFailed] = useState(false)
   const busy = useRef(false)
+  const [sure, setSure] = useState(false)
 
   const cents = parseCents(amount) ?? 0
   const refund = (editing?.cents ?? 0) < 0
@@ -150,7 +151,7 @@ export function QuickAdd({ plan, view, today, editing, from, onSave, onSaved, on
 
           {editing && (
             <div className="edit-actions">
-              <button type="button" className="danger" onClick={() => void onDelete(editing).then((ok) => (ok ? close() : setFailed(true)))}>Delete</button>
+              <button type="button" className="danger" onClick={() => (sure ? void onDelete(editing).then((ok) => (ok ? close() : setFailed(true))) : setSure(true))}>{sure ? 'Tap again to delete' : 'Delete'}</button>
               <button type="button" className="primary" disabled={!cents || !category} onClick={() => category && void save(category, close)}>Save changes</button>
             </div>
           )}

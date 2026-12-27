@@ -1,13 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Budgets } from './components/Budgets'
 import { Card } from './components/Card'
+import { CategoryIcon } from './components/icons'
 import { Home } from './components/Home'
 import { Live } from './components/Live'
 import { Menu, type PageName } from './components/Menu'
 import { NOT_SAVED } from './components/Morph'
 import { Purchases } from './components/Purchases'
 import { QuickAdd } from './components/QuickAdd'
-import { InstallFirst, Setup } from './components/Setup'
+import { Install, InstallFirst, isIPhone, onHomeScreen } from './components/Install'
+import { Setup } from './components/Setup'
 import { Sort } from './components/Sort'
 import type { Outcome } from './lib/alerts'
 import { categoryName, type CategoryId } from './lib/categories'
@@ -17,13 +19,23 @@ import { toSort, type Batch, type Changes, type Pile } from './lib/intake'
 import { collect, disconnect, dropNote, keepPings, leaveNote } from './lib/live'
 import { money } from './lib/money'
 import { placeKey } from './lib/places'
+import { sortable } from './lib/spending'
 import { describe, planFor, quietStreak, viewMonth, type Plan, type Purchase } from './lib/month'
 
 type From = () => HTMLElement | null
 /** One page can be open over the home page, and adding or editing can open over that. */
 type Screen = { name: PageName; from: From }
 type Entry = { from: From; editing?: Purchase }
-type Toast = { text: string; undo?: () => void; key: number }
+type Toast = { text: string; kind?: CategoryId; key: number }
+
+/** Everything saved. Places that used to be unknown get sorted now if the app has learned them since. */
+async function fetchAll(): Promise<Everything> {
+  const all = await loadAll()
+  const sorted = new Map(sortable(all.purchases, all.learned).map((p) => [p.id, p]))
+  if (!sorted.size) return all
+  await Promise.all([...sorted.values()].map(savePurchase)).catch(() => null)
+  return { ...all, purchases: all.purchases.map((p) => sorted.get(p.id) ?? p) }
+}
 
 /** Today's date, kept right when the app is left open past midnight or reopened days later. */
 function useToday(): Day {
@@ -42,9 +54,6 @@ function useToday(): Day {
   return today
 }
 
-const onHomeScreen = () => matchMedia('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone === true
-const isIPhone = () => /iPhone|iPad|iPod/.test(navigator.userAgent)
-
 export function App() {
   const today = useToday()
   const [data, setData] = useState<Everything | null>(null)
@@ -60,17 +69,17 @@ export function App() {
 
   const load = useCallback(() => {
     setBroken(false)
-    loadAll().then(setData, () => setBroken(true))
+    fetchAll().then(setData, () => setBroken(true))
   }, [])
   useEffect(load, [load])
 
   useEffect(() => {
     if (!toast) return
-    const timer = setTimeout(() => setToast(null), toast.undo ? 6000 : 3500)
+    const timer = setTimeout(() => setToast(null), 3500)
     return () => clearTimeout(timer)
   }, [toast])
 
-  const say = useCallback((text: string, undo?: () => void) => setToast({ text, undo, key: ++toastKey.current }), [])
+  const say = useCallback((text: string, kind?: CategoryId) => setToast({ text, kind, key: ++toastKey.current }), [])
   const forward = useCallback(() => setBehind(false), [])
   const stay = useCallback(() => {}, [])
   const closeScreen = useCallback(() => setScreen(null), [])
@@ -79,11 +88,11 @@ export function App() {
 
   /** Something came in from the iPhone. Reload, so the pile moves, and say what it was. */
   const arrived = useCallback((all: Outcome[]) => {
-    loadAll().then(setData, () => {})
+    fetchAll().then(setData, () => {})
     const bought = all.flatMap((o) => (o.kind === 'purchase' && o.isNew ? [o.purchase] : []))
     if (bought.length === 1) {
       const [p] = bought
-      say(`${money(p.cents, { alwaysCents: true })}${p.place && p.place !== 'Unknown' ? ` at ${p.place}` : ''}`, () => void deletePurchase(p.id).then(() => loadAll()).then(setData, () => say(NOT_SAVED)))
+      say(`${money(p.cents, { alwaysCents: true })}${p.place && p.place !== 'Unknown' ? ` at ${p.place}` : ''}`, p.category)
     } else if (bought.length) say(`${bought.length} purchases came in`)
     else if (all.some((o) => o.kind === 'test')) say('Your shortcut got through')
   }, [say])
@@ -156,7 +165,7 @@ export function App() {
           }
           return ok
         }} />
-        <ToastBar toast={toast} onDone={() => setToast(null)} />
+        <ToastBar toast={toast} />
       </>
     )
   }
@@ -167,14 +176,23 @@ export function App() {
   async function remove(p: Purchase) {
     if (!(await attempt(() => deletePurchase(p.id)))) return false
     drop(p.id)
-    say(`Deleted ${money(p.cents)}`, () => void attempt(() => savePurchase(p)).then((ok) => ok && put(p)))
+    say(`Deleted ${money(p.cents)}`)
     return true
   }
 
   function saved(p: Purchase, isNew: boolean) {
     put(p)
-    if (!isNew) return say('Changes saved')
-    say(`Saved ${money(p.cents)}, ${categoryName(p.category)}`, () => void attempt(() => deletePurchase(p.id)).then((ok) => ok && drop(p.id)))
+    if (isNew) return say(`${money(p.cents, { alwaysCents: true })}${p.place ? ` at ${p.place}` : ''}`, p.category)
+    const was = data!.purchases.find((x) => x.id === p.id)
+    if (!p.place || was?.category === p.category) return say('Changes saved')
+    // Moving one purchase teaches the app where that place belongs.
+    const key = placeKey(p.place)
+    const same = data!.purchases.filter((x) => x.id !== p.id && x.unsorted && placeKey(x.place ?? '') === key).map(({ unsorted: _, ...x }) => ({ ...x, category: p.category }))
+    void attempt(() => saveSorted(key, p.category, [p, ...same])).then((ok) => {
+      if (!ok) return
+      load()
+      say(`${p.place} goes to ${categoryName(p.category)} from now on`)
+    })
   }
 
   async function changePlan(next: Omit<Plan, 'month'>) {
@@ -238,13 +256,14 @@ export function App() {
 
   const close = { onClose: closeScreen, onLeave: forward }
   // An open page covers everything outside it, so the message has to sit inside whichever is showing.
-  const message = <ToastBar toast={toast} onDone={() => setToast(null)} />
+  const message = <ToastBar toast={toast} />
 
   return (
     <>
-      <Home plan={plan} view={view} words={words} purchases={data.purchases} today={today} behind={behind} waiting={waiting} message={screen ? null : message}
+      <Home onSort={(from) => { setToast(null); setScreen({ name: 'sort', from }); setBehind(true) }} plan={plan} view={view} words={words} purchases={data.purchases} today={today} behind={behind} waiting={waiting} message={screen ? null : message}
         onAdd={(from) => openEntry({ from })} onEdit={(editing, from) => openEntry({ editing, from })} onMenu={openMenu} />
       {menu && <Menu view={view} waiting={waiting} live={linked} from={menu} onOpen={openPage} onClose={closeMenu} onLeave={forward} />}
+      {screen?.name === 'install' && <Install from={screen.from} {...close} />}
       {screen?.name === 'budgets' && <Budgets plan={plan} from={screen.from} onSave={changePlan} {...close} />}
       {screen?.name === 'sort' && <Sort plan={plan} purchases={data.purchases} today={today} from={screen.from} onSort={sort} {...close} />}
       {screen?.name === 'card' && (
@@ -264,14 +283,11 @@ export function App() {
   )
 }
 
-function ToastBar({ toast, onDone }: { toast: Toast | null; onDone: () => void }) {
+function ToastBar({ toast }: { toast: Toast | null }) {
   return (
     <div className="toast-area" role="status">
       {toast && (
-        <div className="toast" key={toast.key}>
-          <span>{toast.text}</span>
-          {toast.undo && <button type="button" onClick={() => { toast.undo!(); onDone() }}>Undo</button>}
-        </div>
+        <div className="toast" key={toast.key}><span>{toast.text}</span>{toast.kind && <span className="toast-kind"><CategoryIcon id={toast.kind} size={19} />{categoryName(toast.kind)}</span>}</div>
       )}
     </div>
   )

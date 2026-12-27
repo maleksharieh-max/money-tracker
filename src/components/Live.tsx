@@ -93,12 +93,20 @@ function On({ link, heard, skipped, purchases, today, onChange, onDisconnect }: 
         try { await navigator.clipboard.writeText(dropLink(link)); setCopied(true) } catch { setProblem('Couldn\u2019t copy it. Hold your finger on the link below instead.') }
       }}>{copied ? 'Copied' : 'Copy my link'}</button>
       <p className="hint gap">Keep it private. Anyone with it could add purchases, but not see yours. <span className="the-link">{dropLink(link)}</span></p>
-      <h3>Every Apple Pay tap</h3>
+      <h3>Make the shortcut</h3>
+      <p className="hint">You do this once, in the Shortcuts app. When it&rsquo;s done it should match this:</p>
+      <div className="shot recipe" role="img" aria-label="The finished shortcut. When: Wallet, your card. Get Contents of: your link. Method: POST. Request Body: JSON. A field named text, with Merchant, a straight line, then Amount.">
+        <p><span>When</span><b>Wallet, my card</b></p>
+        <p><span>Get Contents of</span><b className="is-it">my link</b></p>
+        <p><span>Method</span><b>POST</b></p>
+        <p><span>Request Body</span><b>JSON</b></p>
+        <p><span>text</span><b><u>Merchant</u> | <u>Amount</u></b></p>
+      </div>
       <ol className="steps">
-        <li>In <b>Shortcuts</b>, make a new automation and pick <b>Wallet</b>. Older iPhones call it <b>Transaction</b>. Choose your card and <b>Run Immediately</b>.</li>
-        <li>Add the action <b>Get Contents of URL</b> and paste your link as the URL.</li>
-        <li>Open its arrow. Set Method to <b>POST</b> and Request Body to <b>JSON</b>. Add a <b>Text</b> field and name it <b>text</b>.</li>
-        <li>For its value, insert <b>Shortcut Input</b> and tap it to pick <b>Merchant</b>, type <b>|</b>, then insert it again for <b>Amount</b>.</li>
+        <li>Start a new automation and pick <b>Wallet</b>. Older iPhones call it <b>Transaction</b>. Choose your card and <b>Run Immediately</b>.</li>
+        <li>Add the action <b>Get Contents of URL</b> and paste your link into it.</li>
+        <li>Tap its arrow. Change Method to <b>POST</b>. Under Request Body, add a <b>Text</b> field and name it <b>text</b>.</li>
+        <li>Fill it with <b>Shortcut Input</b> and tap that to pick <b>Merchant</b>. Type <b>|</b> after it, then add it again and pick <b>Amount</b>.</li>
         <li>On iOS 27, tap the info button, then <b>Privacy</b>, and turn on <b>Allow Running When Locked</b>.</li>
         <li>Press play. This page should say your shortcut got through.</li>
       </ol>

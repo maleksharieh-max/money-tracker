@@ -23,9 +23,9 @@ export function PilePicture({ plan, view }: { plan: Plan | null; view: MonthView
         for (let i = 0; i < 30; i++) g.fillRect(0, (i * h) / 30, w - 62 - ((i * 7919) % 11) / 3, h / 30 - 1.2)
         return
       }
-      drawPile(g, sceneFor(plan, view, []), {
-        w, h, right: w - 62, top: 0, base: h, v: 0, types: { base: h, tall: h }, days: { base: h, tall: h },
-        colors: { ghost: color('--ghost'), ink: color('--ink'), soft: color('--ink-2'), tag: color('--ink'), tagInk: color('--ground'), save: color('--save'), saveInk: color('--save-ink') },
+      drawPile(g, sceneFor(plan, view), {
+        w, h, right: w - 62, top: 0, base: h, v: 0, strip: { top: 0, tall: h }, days: { base: h, tall: h },
+        colors: { ghost: color('--ghost'), ink: color('--ink'), soft: color('--ink-2'), spent: color('--spent'), tag: color('--ink'), tagInk: color('--ground'), save: color('--save'), saveInk: color('--save-ink') },
         saveLabel: plan.save ? `${wholeDollars(plan.save)} for savings` : '',
       })
     }

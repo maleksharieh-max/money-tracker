@@ -7,7 +7,8 @@ It installs to a phone's home screen from the browser and works offline. Dark by
 ## How it works
 
 - The top sheet gets narrower as it is used, so even a small purchase takes a visible bite.
-- **Types** deals the same sheets into one pile per kind of spending. **Days** stands them up as what was left each day.
+- **Spending** tips the pile over into a strip, gray for spent and green for left, with every purchase sorted into its kind underneath. **Days** stands the sheets up as what was left each day.
+- Purchases sort themselves, by the store's name or by the words in it. Moving one teaches the app where that place goes.
 - **Discretionary** spending comes off the pile. **Essentials** have no limit and never touch it. **Savings** sit underneath.
 - **Safe today** is what was left this morning above savings, shared over the days left, minus what today has already used.
 
@@ -25,7 +26,7 @@ A relay is needed because iPhones give Shortcuts no way to hand anything to a we
 
 **From a file.** One button reads the CSV a bank's website exports, or a plain text list with one purchase per line: `Store | $12.50 | date`
 
-Nothing is saved until the preview is accepted, and the last import can be undone. Card payments are never counted. The same purchase from two sources is joined into one, identical rows are counted instead of thrown away, and an amount that is close but not equal (a tip) is asked about. New places are sorted once by hand and remembered on the phone.
+Nothing is saved until the preview is accepted, and the last import can be undone. Card payments are never counted. The same purchase from two sources is joined into one, identical rows are counted instead of thrown away, and an amount that is close but not equal (a tip) is asked about. Places the app can't work out are sorted once by hand and remembered on the phone.
 
 The account number column is never read.
 

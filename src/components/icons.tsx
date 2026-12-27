@@ -42,6 +42,16 @@ export const Plus = ({ size = 28 }: { size?: number }) => (
     <path d="M14 4v20M4 14h20" stroke="currentColor" strokeWidth="4" />
   </svg>
 )
+/** The four tabs, cut from the same solid blocks as the pile. */
+export const HomeIcon = () => (
+  <svg viewBox="0 0 26 26" width="26" height="26" aria-hidden="true"><path d="M3 4h11v3.6H3zM3 9.2h20v3.6H3zM3 14.4h20V22H3z" fill="currentColor" /></svg>
+)
+export const TagIcon = () => (
+  <svg viewBox="0 0 26 26" width="26" height="26" aria-hidden="true"><path d="M3 3h10.2L23.4 13.2a1.4 1.4 0 0 1 0 2L15.2 23.4a1.4 1.4 0 0 1-2 0L3 13.2zm5 3a2 2 0 1 0 0 4 2 2 0 0 0 0-4z" fill="currentColor" fillRule="evenodd" /></svg>
+)
+export const DaysIcon = () => (
+  <svg viewBox="0 0 26 26" width="26" height="26" aria-hidden="true"><path d="M3 3h4.2v19H3zM8.3 6.5h4.2V22H8.3zM13.6 11h4.2v11h-4.2zM18.8 15.5H23V22h-4.2z" fill="currentColor" /></svg>
+)
 export const MenuIcon = () => (
   <svg viewBox="0 0 26 26" width="26" height="26" aria-hidden="true">
     <path d="M3 5h20v3.4H3zM3 11.3h20v3.4H3zM3 17.6h12V21H3z" fill="currentColor" />

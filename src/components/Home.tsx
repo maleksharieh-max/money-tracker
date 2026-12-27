@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as PE, type ReactNode } from 'react'
 import { categoryName } from '../lib/categories'
-import { friendlyDay, type Day } from '../lib/dates'
+import { friendlyDay, monthName, type Day } from '../lib/dates'
 import { money } from '../lib/money'
 import type { Message, MonthView, Plan, Purchase, Status } from '../lib/month'
 import { animate, clamp, easeInOut, easeOut, lerp, useRolling } from '../lib/motion'
-import { blend, columnsFor, columnWidth, css, drawPile, GAP, PAD, pileShape, sceneFor, TONES, type Frame } from '../lib/pile'
-import { CategoryIcon, MenuIcon, Plus } from './icons'
+import { blend, css, drawPile, PAD, pileShape, sceneFor, TONES, type Frame } from '../lib/pile'
+import { CategoryIcon, DaysIcon, HomeIcon, MenuIcon, Plus, TagIcon } from './icons'
+import { Spending } from './Spending'
 
 export const wholeDollars = (cents: number) => money((cents < 0 ? -1 : 1) * Math.floor(Math.abs(cents) / 100) * 100)
 export const toneVar = (status: Status) => ({ '--tone': css(TONES[status][1]), '--tone-hi': css(TONES[status][0]) }) as CSSProperties
@@ -24,24 +25,24 @@ type Props = {
   onAdd: (from: From) => void
   onEdit: (p: Purchase, from: From) => void
   onMenu: (from: From) => void
+  onSort: (from: From) => void
 }
 
-const VIEWS = ['Month', 'Types', 'Days'] as const
+const VIEWS = [['Home', HomeIcon], ['Spending', TagIcon], ['Days', DaysIcon]] as const
 type View = 0 | 1 | 2
 const RULER = 62
 
-export function Home({ plan, view, words, purchases, today, behind, waiting, message, onAdd, onEdit, onMenu }: Props) {
+export function Home({ plan, view, words, purchases, today, behind, waiting, message, onAdd, onEdit, onMenu, onSort }: Props) {
   const [tab, setTab] = useState<View>(0)
   const [picked, setPicked] = useState(view.days - view.daysLeft)
   useEffect(() => setPicked(view.days - view.daysLeft), [view.month, view.days, view.daysLeft])
-  const columns = useMemo(() => columnsFor(plan, view), [plan, view])
-  const scene = useMemo(() => sceneFor(plan, view, columns), [plan, view, columns])
+  const scene = useMemo(() => sceneFor(plan, view), [plan, view])
   const left = useRolling(Math.max(0, view.left))
   const safe = useRolling(view.safeToday)
 
   const root = useRef<HTMLElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
-  const now = useRef({ v: 0, scene })
+  const now = useRef({ v: 0, scene, direct: false })
   const stopTurn = useRef(() => {})
   const saveLabel = plan.save ? `${wholeDollars(Math.max(0, Math.min(plan.save, view.left)))} for savings` : ''
 
@@ -50,7 +51,7 @@ export function Home({ plan, view, words, purchases, today, behind, waiting, mes
     const cv = canvas.current
     const g = cv?.getContext('2d')
     if (!el || !cv || !g) return
-    const { v, scene: s } = now.current
+    const { v, scene: s, direct } = now.current
     const w = el.clientWidth
     const h = el.clientHeight
     const dpr = Math.min(3, devicePixelRatio || 1)
@@ -70,10 +71,10 @@ export function Home({ plan, view, words, purchases, today, behind, waiting, mes
     const nav = find('.bottom').offsetTop
     const list = clamp(h * 0.23, 104, 210)
     const f: Frame = {
-      w, h, v, right: w - RULER, top: head + 18, base: nav - 14,
-      types: { base: nav - 74, tall: Math.max(60, nav - 74 - head - 18) },
+      w, h, v, direct, right: w - RULER, top: head + 18, base: nav - 14,
+      strip: { top: head + 108, tall: 40 },
       days: { base: nav - list - 36, tall: Math.max(50, nav - list - 36 - head - 96) },
-      colors: { ghost: color('--ghost'), ink: color('--ink'), soft: color('--ink-2'), tag: color('--ink'), tagInk: color('--ground'), save: color('--save'), saveInk: color('--save-ink') },
+      colors: { ghost: color('--ghost'), ink: color('--ink'), soft: color('--ink-2'), spent: color('--spent'), tag: color('--ink'), tagInk: color('--ground'), save: color('--save'), saveInk: color('--save-ink') },
       saveLabel: cv.dataset.save ?? '',
     }
     drawPile(g, s, f)
@@ -89,16 +90,14 @@ export function Home({ plan, view, words, purchases, today, behind, waiting, mes
     all('.amount-block').forEach((e) => {
       e.style.transform = `translate(${-v * 60}px, ${y}px)`
       e.style.opacity = String(monthly)
+      e.style.width = `${w - RULER - PAD - 14}px`
     })
     find('.on-pile').style.clipPath = `inset(${Math.max(0, solidTop)}px ${RULER}px 0 0)`
 
-    const typesIn = clamp(1 - Math.abs(v - 1) * 2.6)
-    const cw = columnWidth(w, Math.max(1, s.columns.length))
-    all('.cap').forEach((e, i) => {
-      e.style.opacity = String(typesIn)
-      e.style.width = `${cw}px`
-      e.style.transform = `translate(${PAD + i * (cw + GAP)}px, ${f.types.base + 10 + (1 - typesIn) * 14}px)`
-    })
+    const lyingIn = direct ? 0 : clamp(1 - Math.abs(v - 1) * 2.6)
+    const rise = `translateY(${(1 - lyingIn) * 16}px)`
+    find('.spend-words').style.cssText = `top:${head + 18}px;opacity:${lyingIn};transform:${rise}`
+    find('.spend-list').style.cssText = `top:${f.strip.top + f.strip.tall + 8}px;height:${nav - f.strip.top - f.strip.tall - 8}px;opacity:${lyingIn};transform:${rise};visibility:${lyingIn > 0.3 ? 'visible' : 'hidden'}`
     const daysIn = clamp((v - 1.55) * 2.6)
     const slide = `translateY(${(1 - daysIn) * 16}px)`
     find('.day-words').style.cssText = `top:${head + 18}px;opacity:${daysIn};transform:${slide}`
@@ -118,6 +117,7 @@ export function Home({ plan, view, words, purchases, today, behind, waiting, mes
   const turnTo = useCallback((to: View, ms = 820) => {
     stopTurn.current()
     const from = now.current.v
+    now.current.direct = Math.abs(to - from) > 1.2
     setTab(to)
     stopTurn.current = animate(ms * clamp(Math.abs(to - from), 0.5, 1.4), (t) => {
       now.current.v = lerp(from, to, t < 1 ? easeInOut(t) * 0.4 + easeOut(t) * 0.6 : 1)
@@ -172,6 +172,7 @@ export function Home({ plan, view, words, purchases, today, behind, waiting, mes
     if (d.picking) return pick(e)
     const dx = e.clientX - d.x
     if (Math.abs(dx) > 6) d.moved = true
+    now.current.direct = false
     now.current.v = clamp(d.v - (dx / canvas.current!.clientWidth) * 1.1, 0, 2)
     paint()
   }
@@ -190,7 +191,9 @@ export function Home({ plan, view, words, purchases, today, behind, waiting, mes
   const that = purchases.filter((p) => p.date === date).sort((a, b) => b.createdAt - a.createdAt)
   const friendly = friendlyDay(date, today)
   const dayName = date === today ? 'today' : friendly === 'Yesterday' ? 'yesterday' : friendly.split(', ').at(-1)
-  const amount = <><span>left of {wholeDollars(plan.tank)}</span><strong>{wholeDollars(left)}</strong></>
+  // Rounded the other way from what's left, so the two always add up to the limit.
+  const spentWords = view.left < 0 ? wholeDollars(view.spent) : wholeDollars(plan.tank - Math.floor(left / 100) * 100)
+  const amount = <><span>left of {wholeDollars(plan.tank)}<em>{spentWords} spent</em></span><strong>{wholeDollars(left)}</strong></>
 
   return (
     <main ref={root} className={`home${behind ? ' is-behind' : ''}`} style={toneVar(view.status)}>
@@ -205,15 +208,11 @@ export function Home({ plan, view, words, purchases, today, behind, waiting, mes
         <div className="safe"><p>Safe today</p><strong>{money(safe, { alwaysCents: true })}</strong></div>
       </header>
 
-      <div aria-hidden={tab !== 1}>
-        {columns.map((c) => (
-          <div key={c.id} className="cap">
-            <b>{!c.limit ? wholeDollars(c.used) : c.rest > 0 ? wholeDollars(c.rest) : 'Used'}</b>
-            {columns.length > 5 ? <CategoryIcon id={c.id} size={18} /> : c.name}
-            {(!c.limit || c.rest > 0) && <i>{c.limit ? 'left' : 'spent'}</i>}
-          </div>
-        ))}
+      <div className="spend-words" aria-hidden={tab !== 1}>
+        <div><b>{spentWords}</b><span>spent in {monthName(view.month)}</span></div>
+        <span>{wholeDollars(left)} left</span>
       </div>
+      <Spending plan={plan} view={view} purchases={purchases} today={today} shown={tab === 1} waiting={waiting} onEdit={onEdit} onSort={onSort} />
       <div className="day-words" aria-live="polite" aria-hidden={tab !== 2}>
         <b>{wholeDollars(Math.max(0, view.course[picked]))}</b>
         <span>{future ? `is the pace for ${dayName}` : `left ${date === today ? 'today' : `after ${dayName}`}, ${view.byDay[picked] > 0 ? `${money(view.byDay[picked])} spent` : view.byDay[picked] < 0 ? `${money(-view.byDay[picked])} back` : 'nothing spent'}`}</span>
@@ -230,14 +229,16 @@ export function Home({ plan, view, words, purchases, today, behind, waiting, mes
 
       {message}
       <nav className="bottom">
-        <button type="button" className="menu" aria-label={waiting ? `Menu, ${waiting} to sort` : 'Menu'} onClick={(e) => { const el = e.currentTarget; onMenu(() => el) }}>
-          <MenuIcon />{waiting > 0 && <em>{waiting}</em>}
-        </button>
         <div className="views">
-          {VIEWS.map((name, i) => <button key={name} type="button" aria-pressed={tab === i} onClick={() => turnTo(i as View)}>{name}</button>)}
+          {VIEWS.map(([name, Icon], i) => (
+            <button key={name} type="button" aria-label={name} aria-pressed={tab === i} onClick={() => turnTo(i as View)}>
+              <Icon /><span>{name}</span>{i === 1 && waiting > 0 && <em aria-hidden="true" />}
+            </button>
+          ))}
           <i />
         </div>
-        <button type="button" className="add-button" aria-label="Add a purchase" onClick={(e) => { const el = e.currentTarget; onAdd(() => el) }}><Plus size={24} />Add</button>
+        <button type="button" className="menu" onClick={(e) => { const el = e.currentTarget; onMenu(() => el) }}><MenuIcon /><span>More</span></button>
+        <button type="button" className="add-button" aria-label="Add a purchase" onClick={(e) => { const el = e.currentTarget; onAdd(() => el) }}><Plus size={28} /></button>
       </nav>
     </main>
   )

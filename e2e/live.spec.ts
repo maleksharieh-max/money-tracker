@@ -8,10 +8,12 @@ import { add, bank, open, says, setUp, shut } from './helpers'
 const RELAY = 'money-relay.example.workers.dev'
 
 // In Safari's engine the background helper's requests can't be sent to the local relay, so it stays off there.
-test.use({ serviceWorkers: async ({ browserName }, use) => use(browserName === 'webkit' ? 'block' : 'allow') })
+// LOCAL_ROUTE does the same for Chromium, on computers where a proxy gets in the way.
+const routed = (browser: string) => browser === 'webkit' || Boolean(process.env.LOCAL_ROUTE)
+test.use({ serviceWorkers: async ({ browserName }, use) => use(routed(browserName) ? 'block' : 'allow') })
 
 test.beforeEach(async ({ context, browserName }) => {
-  if (browserName === 'chromium') return // sent to the local relay by the browser's own settings
+  if (!routed(browserName)) return // sent to the local relay by the browser's own settings
   const api = await request.newContext({ ignoreHTTPSErrors: true })
   await context.route(`https://${RELAY}/**`, async (route) => {
     const r = route.request()
@@ -76,13 +78,17 @@ test('purchases made while the app is closed are there when it opens', async ({ 
   await expect(again.getByText('2 purchases came in')).toBeVisible()
 })
 
-test('undo works, skipped alerts are explained, and the card number is not kept', async ({ page }) => {
+test('a deleted one stays gone, skipped alerts are explained, and the card number is not kept', async ({ page }) => {
   await setUp(page)
   const link = await connect(page)
   await shut(page)
   await pay(link, 'Starbucks | $6.25')
   await look(page)
-  await page.getByRole('button', { name: 'Undo' }).click()
+  await expect(page.locator('.toast')).toHaveText('$6.25 at StarbucksEating out')
+  await page.getByRole('button', { name: 'Days' }).click()
+  await page.locator('.day-list').getByRole('button', { name: /Starbucks/ }).click()
+  await page.getByRole('button', { name: 'Delete', exact: true }).click()
+  await page.getByRole('button', { name: 'Tap again to delete' }).click()
   await expect(says(page)).toContainText('$620 left')
   await look(page)
   await page.waitForTimeout(500)
@@ -133,7 +139,7 @@ test('disconnecting erases the relay and stops listening', async ({ page }) => {
 })
 
 test('a ping arrives with the app closed: it is saved and says what is left', async ({ page, context, browserName }) => {
-  test.skip(browserName !== 'chromium', 'only Chromium lets a test hand a ping to the helper')
+  test.skip(routed(browserName), 'only Chromium lets a test hand a ping to the helper')
   await context.grantPermissions(['notifications'], { origin: 'http://localhost:4173' })
   await setUp(page)
   await connect(page)

@@ -24,11 +24,11 @@ export async function add(page: Page, amount: string, category: string) {
 
 /** Opens a page from the menu and waits for the menu to be put away behind it. */
 export async function open(page: Page, row: RegExp, title: string) {
-  await page.getByRole('button', { name: /^Menu/ }).click()
-  await page.getByRole('dialog', { name: 'Menu' }).getByRole('button', { name: row }).click()
+  await page.getByRole('button', { name: 'More' }).click()
+  await page.getByRole('dialog', { name: 'More' }).getByRole('button', { name: row }).click()
   const dialog = page.getByRole('dialog', { name: title })
   await expect(dialog).toBeVisible()
-  await expect(page.getByRole('dialog', { name: 'Menu' })).toBeHidden()
+  await expect(page.getByRole('dialog', { name: 'More' })).toBeHidden()
   return dialog
 }
 export async function shut(page: Page) {

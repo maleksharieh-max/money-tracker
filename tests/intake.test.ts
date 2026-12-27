@@ -16,7 +16,7 @@ const typed = (over: Partial<Purchase>): Purchase => ({ id: id(), cents: 640, ca
 describe('reading the bank file', () => {
   const file = readFile(csv(
     ['4/9/2030', 'STARBUCKS 0412 TORONTO ON', '-6.40'],
-    ['4/11/2030', 'BLUE DOOR BOOKS', '-1,204.99'],
+    ['4/11/2030', 'BLUE DOOR STUDIO', '-1,204.99'],
     ['4/12/2030', 'PAYMENT - THANK YOU / PAIEMENT - MERCI', '300.10'],
     ['4/13/2030', 'AUTOMATIC PAYMENT -THANK YOU', '55.05'],
     ['4/14/2030', 'UNIQLO CANADA', '29.90'],
@@ -25,7 +25,7 @@ describe('reading the bank file', () => {
   it('turns negative amounts into spending, in whole cents', () => {
     expect(file.kind).toBe('bank')
     expect(file.rows[0]).toMatchObject({ date: '2030-04-09', cents: 640, place: 'Starbucks', category: 'eating' })
-    expect(file.rows[1]).toMatchObject({ cents: 120499, place: 'Blue Door Books', category: null })
+    expect(file.rows[1]).toMatchObject({ cents: 120499, place: 'Blue Door Studio', category: null })
   })
   it('never counts card payments as spending or income', () => {
     expect(file.payments).toEqual({ count: 2, cents: 35515 })
@@ -87,7 +87,7 @@ describe('names and rules', () => {
   })
   it('ignores case and does not match short words inside longer ones', () => {
     expect(as('tim hortons #8812')).toEqual(['Tim Hortons', 'eating'])
-    expect(as('ESPRESSO LAB')[1]).toBeNull()
+    expect(as('ESPRESSO LAB')).toEqual(['Espresso Lab', 'eating'])
     expect(as('ESSO CIRCLE K')[1]).toBe('transit')
     expect(as('APPLE.COM/BILL 866-712-7753')).toEqual(['Apple', 'subs'])
     expect(as('T&T SUPERMARKET #021')).toEqual(['T&T', 'groceries'])
