@@ -35,6 +35,11 @@ export function daysBetween(a: Day, b: Day): number {
   return Math.round((fromDay(b).getTime() - fromDay(a).getTime()) / 86_400_000)
 }
 
+/** The 1st of the month after this day. */
+export const nextFirst = (day: Day): Day => `${shiftMonth(monthOf(day), 1)}-01`
+/** "January 1" */
+export const plainDay = (day: Day): string => `${monthName(monthOf(day))} ${dayNumber(day)}`
+
 export function monthName(month: Month, withYear = false): string {
   return fromDay(`${month}-01`).toLocaleDateString('en-CA', { month: 'long', ...(withYear ? { year: 'numeric' } : {}) })
 }

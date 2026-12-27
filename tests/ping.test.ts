@@ -24,7 +24,7 @@ const now = Date.now()
 const before: Purchase = { id: 'a', cents: 10000, category: 'fun', date: today, source: 'quick', createdAt: now - 9e6 }
 
 test('says what is left from the note, and keeps count until the app opens', async () => {
-  await leaveNote({ plans: [plan], purchases: [before], learned: {}, opening: {} })
+  await leaveNote({ plans: [plan], purchases: [before], learned: {}, opening: {}, startsOn: null })
   const one = await onPing({ id: 'item:1', at: now, text: 'Starbucks | $6.25' })
   expect(one).toMatchObject({ title: '$6.25 at Starbucks', body: expect.stringMatching(/^\$513 left/) })
   // Heard twice: same tag, so it replaces the first ping, and the amount isn't taken off again.

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as PE, type ReactNode } from 'react'
 import { categoryName } from '../lib/categories'
-import { friendlyDay, monthName, type Day } from '../lib/dates'
+import { friendlyDay, monthName, plainDay, type Day } from '../lib/dates'
 import { money } from '../lib/money'
 import type { Message, MonthView, Plan, Purchase, Status } from '../lib/month'
 import { animate, clamp, easeInOut, easeOut, lerp, useRolling } from '../lib/motion'
@@ -17,7 +17,9 @@ type Props = {
   view: MonthView
   words: Message
   purchases: Purchase[]
+  /** The day the pile is showing. While waiting to start, that's the first day. */
   today: Day
+  notYet: boolean
   behind: boolean
   /** Places waiting to be sorted. */
   waiting: number
@@ -32,7 +34,7 @@ const VIEWS = [['Home', HomeIcon], ['Spending', TagIcon], ['Days', DaysIcon]] as
 type View = 0 | 1 | 2
 const RULER = 62
 
-export function Home({ plan, view, words, purchases, today, behind, waiting, message, onAdd, onEdit, onMenu, onSort }: Props) {
+export function Home({ plan, view, words, purchases, today, notYet, behind, waiting, message, onAdd, onEdit, onMenu, onSort }: Props) {
   const [tab, setTab] = useState<View>(0)
   const [picked, setPicked] = useState(view.days - view.daysLeft)
   useEffect(() => setPicked(view.days - view.daysLeft), [view.month, view.days, view.daysLeft])
@@ -75,7 +77,7 @@ export function Home({ plan, view, words, purchases, today, behind, waiting, mes
       strip: { top: head + 108, tall: 40 },
       days: { base: nav - list - 36, tall: Math.max(50, nav - list - 36 - head - 96) },
       colors: { ghost: color('--ghost'), ink: color('--ink'), soft: color('--ink-2'), spent: color('--spent'), tag: color('--ink'), tagInk: color('--ground'), save: color('--save'), saveInk: color('--save-ink') },
-      saveLabel: cv.dataset.save ?? '',
+      saveLabel: cv.dataset.save ?? '', tag: cv.dataset.tag,
     }
     drawPile(g, s, f)
 
@@ -150,7 +152,7 @@ export function Home({ plan, view, words, purchases, today, behind, waiting, mes
       paint()
     })
   }, [scene, fit, paint])
-  useEffect(paint, [paint, saveLabel, picked, waiting, words])
+  useEffect(paint, [paint, saveLabel, picked, waiting, words, notYet])
 
   // Drag sideways and the sheets follow the finger. On Days, dragging across the bars picks a day.
   const drag = useRef<{ x: number; v: number; moved: boolean; picking: boolean } | null>(null)
@@ -198,33 +200,33 @@ export function Home({ plan, view, words, purchases, today, behind, waiting, mes
   return (
     <main ref={root} className={`home${behind ? ' is-behind' : ''}`} style={toneVar(view.status)}>
       <p className="sr-only state">{`${words.word}. ${money(Math.max(0, view.left))} left of ${money(plan.tank)}. Today\u2019s mark is ${money(view.line)}. ${words.detail}.`}</p>
-      <canvas ref={canvas} data-save={saveLabel} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} aria-hidden="true" />
+      <canvas ref={canvas} data-save={saveLabel} data-tag={notYet ? 'Start' : undefined} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} aria-hidden="true" />
       <div className="words" aria-hidden="true"><div className="amount-block">{amount}</div></div>
       <div className="words on-pile" aria-hidden="true"><div className="amount-block">{amount}</div></div>
       <span className="probe" aria-hidden="true">{wholeDollars(plan.tank).replace(/\d/g, '8')}</span>
 
       <header className="top">
         <div><h1>{words.word}</h1><p>{words.detail}</p></div>
-        <div className="safe"><p>Safe today</p><strong>{money(safe, { alwaysCents: true })}</strong></div>
+        <div className="safe"><p>{notYet ? 'to spend a day' : 'Safe today'}</p><strong>{money(safe, { alwaysCents: true })}</strong></div>
       </header>
 
       <div className="spend-words" aria-hidden={tab !== 1}>
         <div><b>{spentWords}</b><span>spent in {monthName(view.month)}</span></div>
         <span>{wholeDollars(left)} left</span>
       </div>
-      <Spending plan={plan} view={view} purchases={purchases} today={today} shown={tab === 1} waiting={waiting} onEdit={onEdit} onSort={onSort} />
+      <Spending plan={plan} view={view} purchases={purchases} today={today} notYet={notYet} shown={tab === 1} waiting={waiting} onEdit={onEdit} onSort={onSort} />
       <div className="day-words" aria-live="polite" aria-hidden={tab !== 2}>
         <b>{wholeDollars(Math.max(0, view.course[picked]))}</b>
-        <span>{future ? `is the pace for ${dayName}` : `left ${date === today ? 'today' : `after ${dayName}`}, ${view.byDay[picked] > 0 ? `${money(view.byDay[picked])} spent` : view.byDay[picked] < 0 ? `${money(-view.byDay[picked])} back` : 'nothing spent'}`}</span>
+        <span>{notYet && date === today ? `to start with on ${plainDay(today)}` : future ? `is the pace for ${dayName}` : `left ${date === today ? 'today' : `after ${dayName}`}, ${view.byDay[picked] > 0 ? `${money(view.byDay[picked])} spent` : view.byDay[picked] < 0 ? `${money(-view.byDay[picked])} back` : 'nothing spent'}`}</span>
       </div>
-      <div className="axis" aria-hidden="true"><span>1</span><i style={{ left: `calc(${PAD}px + (100% - ${PAD * 2}px) * ${(picked + 0.45) / view.days})` }} /><span>{view.days}</span></div>
+      <div className="axis" aria-hidden="true"><span>{picked > 1 ? 1 : ''}</span><i style={{ left: `calc(${PAD}px + (100% - ${PAD * 2}px) * ${(picked + 0.45) / view.days})` }} /><span>{picked < view.days - 2 ? view.days : ''}</span></div>
       <div className="day-list" aria-hidden={tab !== 2}>
         {that.map((p) => (
           <button type="button" key={p.id} onClick={(e) => { const el = e.currentTarget; onEdit(p, () => el) }}>
             <CategoryIcon id={p.category} size={20} /><span>{p.place || categoryName(p.category)}</span><b>{money(p.cents, { alwaysCents: true })}</b>
           </button>
         ))}
-        {!that.length && !future && <p>{date === today ? 'Nothing bought today.' : 'A quiet day.'}</p>}
+        {!that.length && !future && !notYet && <p>{date === today ? 'Nothing bought today.' : 'A quiet day.'}</p>}
       </div>
 
       {message}

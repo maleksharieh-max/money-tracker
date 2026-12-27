@@ -1,6 +1,6 @@
 import { useMemo, useState, type CSSProperties } from 'react'
 import { categoryName, type CategoryId } from '../lib/categories'
-import { fromDay, type Day } from '../lib/dates'
+import { fromDay, plainDay, type Day } from '../lib/dates'
 import { money } from '../lib/money'
 import type { MonthView, Plan, Purchase } from '../lib/month'
 import { spendingFor } from '../lib/spending'
@@ -12,6 +12,7 @@ type Props = {
   view: MonthView
   purchases: Purchase[]
   today: Day
+  notYet: boolean
   shown: boolean
   waiting: number
   onEdit: (p: Purchase, from: From) => void
@@ -22,7 +23,7 @@ const shortDay = (day: Day, today: Day) => (day === today ? 'Today' : fromDay(da
 const exact = (cents: number) => money(cents, { alwaysCents: true })
 
 /** The month so far, already sorted. Tap a kind to see what's in it, tap a purchase to move it somewhere else. */
-export function Spending({ plan, view, purchases, today, shown, waiting, onEdit, onSort }: Props) {
+export function Spending({ plan, view, purchases, today, notYet, shown, waiting, onEdit, onSort }: Props) {
   const [open, setOpen] = useState<CategoryId | null>(null)
   const groups = useMemo(() => spendingFor(plan, purchases, view.month, view.days), [plan, purchases, view.month, view.days])
   const before = view.spent - (groups.find((g) => g.kind === 'discretionary')?.total ?? 0)
@@ -35,7 +36,7 @@ export function Spending({ plan, view, purchases, today, shown, waiting, onEdit,
           <b>{waiting === 1 ? '1 new place' : `${waiting} new places`}</b><span>Tell me where {waiting === 1 ? 'it goes' : 'they go'}, once</span>
         </button>
       )}
-      {!groups.length && before <= 0 && <p className="blank">Nothing spent yet. Purchases sort themselves here as they come in.</p>}
+      {!groups.length && before <= 0 && <p className="blank">{notYet ? `Nothing counts until ${plainDay(today)}. After that, purchases sort themselves here.` : 'Nothing spent yet. Purchases sort themselves here as they come in.'}</p>}
       {(['discretionary', 'essential'] as const).map((kind) => {
         const g = groups.find((x) => x.kind === kind)
         const extra = kind === 'discretionary' && before > 0

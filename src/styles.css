@@ -276,6 +276,8 @@ dialog::backdrop { background: transparent; }
 .field { display: flex; justify-content: space-between; align-items: center; gap: 14px; padding: 14px 0; border-bottom: 1px solid var(--hair); }
 .field strong { font-size: 18px; line-height: 1.2; }
 .field p { color: var(--ink-2); font-size: 15px; line-height: 1.35; }
+.when-start { padding: 18px 0 14px; border-bottom: 1px solid var(--hair); }
+.when-start legend { font-size: 18px; font-weight: 700; padding: 0; }
 .sum { padding-top: 12px; font-size: 18px; }
 .sum + .field { margin-top: 10px; border-top: 1px solid var(--hair); }
 .money-input { flex: none; display: flex; align-items: center; width: 108px; height: 50px; padding: 0 12px; background: var(--well); }

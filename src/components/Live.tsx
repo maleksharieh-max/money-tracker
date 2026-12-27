@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { friendlyDay, toDay, type Day } from '../lib/dates'
+import { friendlyDay, plainDay, toDay, type Day } from '../lib/dates'
 import type { Heard, Link, Skipped } from '../lib/db'
 import { canPing, connect, dropLink, turnOnPings, type Connected, type Pings } from '../lib/live'
 import { money } from '../lib/money'
@@ -11,6 +11,7 @@ type Props = {
   skipped: Skipped[]
   purchases: Purchase[]
   today: Day
+  startsOn: Day | null
   /** Reloads after the connection changes. */
   onChange: () => void
   onDisconnect: (link: Link) => Promise<void>
@@ -75,7 +76,7 @@ function Off({ onChange }: { onChange: () => void }) {
   )
 }
 
-function On({ link, heard, skipped, purchases, today, onChange, onDisconnect }: Props & { link: Link }) {
+function On({ link, heard, skipped, purchases, today, startsOn, onChange, onDisconnect }: Props & { link: Link }) {
   const [problem, setProblem] = useState('')
   const [copied, setCopied] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -120,9 +121,11 @@ function On({ link, heard, skipped, purchases, today, onChange, onDisconnect }: 
       <p className="live-word"><i className={heard ? 'is-on' : ''} aria-hidden="true" />{heard ? 'Live' : 'Connected'}</p>
       <p className="lead" role="status">
         {last ? <><b>{money(last.cents, { alwaysCents: true })}{last.place && last.place !== 'Unknown' ? ` at ${last.place}` : ''}</b><br />{clock(last.createdAt, today)}</>
+          : heard?.words ? <><b>{heard.words}</b><br />{clock(heard.at, today)}</>
           : heard ? 'Your shortcut got through. Now pay for something and watch.'
           : 'Now tell your iPhone where to send purchases. This page changes when the first one gets through.'}
       </p>
+      {startsOn && today < startsOn && <p className="hint gap">Nothing counts until {plainDay(startsOn)}. Until then, anything you pay for is just a test.</p>}
 
       {!link.pings && (
         <button type="button" className={`${heard ? 'primary' : 'second'} gap`} disabled={busy} onClick={async () => {

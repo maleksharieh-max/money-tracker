@@ -8,6 +8,7 @@ It installs to a phone's home screen from the browser and works offline. Dark by
 
 - The top sheet gets narrower as it is used, so even a small purchase takes a visible bite.
 - **Spending** tips the pile over into a strip, gray for spent and green for left, with every purchase sorted into its kind underneath. **Days** stands the sheets up as what was left each day.
+- It can be set up early and told to wait for the 1st. Until then a purchase only proves the connection works.
 - Purchases sort themselves, by the store's name or by the words in it. Moving one teaches the app where that place goes.
 - **Discretionary** spending comes off the pile. **Essentials** have no limit and never touch it. **Savings** sit underneath.
 - **Safe today** is what was left this morning above savings, shared over the days left, minus what today has already used.

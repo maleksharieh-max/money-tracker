@@ -11,10 +11,10 @@ import { QuickAdd } from './components/QuickAdd'
 import { Install, InstallFirst, isIPhone, onHomeScreen } from './components/Install'
 import { Setup } from './components/Setup'
 import { Sort } from './components/Sort'
-import type { Outcome } from './lib/alerts'
+import { amountAt, type Outcome } from './lib/alerts'
 import { categoryName, type CategoryId } from './lib/categories'
-import { toDay, type Day } from './lib/dates'
-import { askToKeepData, deletePurchase, loadAll, savePlan, savePurchase, saveImport, saveSetup, saveSorted, undoImport, type Everything, type Link } from './lib/db'
+import { dayNumber, daysBetween, monthOf, nextFirst, plainDay, toDay, type Day } from './lib/dates'
+import { askToKeepData, deletePurchase, loadAll, savePlan, savePurchase, saveImport, saveSetup, saveSorted, saveStart, undoImport, type Everything, type Link } from './lib/db'
 import { toSort, type Batch, type Changes, type Pile } from './lib/intake'
 import { collect, disconnect, dropNote, keepPings, leaveNote } from './lib/live'
 import { money } from './lib/money'
@@ -26,7 +26,7 @@ type From = () => HTMLElement | null
 /** One page can be open over the home page, and adding or editing can open over that. */
 type Screen = { name: PageName; from: From }
 type Entry = { from: From; editing?: Purchase }
-type Toast = { text: string; kind?: CategoryId; key: number }
+type Toast = { text: string; kind?: CategoryId; note?: string; key: number }
 
 /** Everything saved. Places that used to be unknown get sorted now if the app has learned them since. */
 async function fetchAll(): Promise<Everything> {
@@ -79,7 +79,7 @@ export function App() {
     return () => clearTimeout(timer)
   }, [toast])
 
-  const say = useCallback((text: string, kind?: CategoryId) => setToast({ text, kind, key: ++toastKey.current }), [])
+  const say = useCallback((text: string, kind?: CategoryId, note?: string) => setToast({ text, kind, note, key: ++toastKey.current }), [])
   const forward = useCallback(() => setBehind(false), [])
   const stay = useCallback(() => {}, [])
   const closeScreen = useCallback(() => setScreen(null), [])
@@ -91,10 +91,11 @@ export function App() {
     fetchAll().then(setData, () => {})
     const bought = all.flatMap((o) => (o.kind === 'purchase' && o.isNew ? [o.purchase] : []))
     if (bought.length === 1) {
-      const [p] = bought
-      say(`${money(p.cents, { alwaysCents: true })}${p.place && p.place !== 'Unknown' ? ` at ${p.place}` : ''}`, p.category)
+      say(amountAt(bought[0], money), bought[0].category)
     } else if (bought.length) say(`${bought.length} purchases came in`)
-    else if (all.some((o) => o.kind === 'test')) say('Your shortcut got through')
+    const early = all.flatMap((o) => (o.kind === 'early' ? [o] : [])).at(-1)
+    if (!bought.length && early) say(amountAt(early, money), undefined, `It works. Counting starts ${plainDay(early.startsOn)}`)
+    if (!bought.length && !early && all.some((o) => o.kind === 'test')) say('Your shortcut got through')
   }, [say])
 
   // While the app is on screen, keep checking for purchases. It asks nobody anything until a relay is connected.
@@ -140,8 +141,13 @@ export function App() {
     }
   }
 
-  const plan = data ? planFor(data.plans, today.slice(0, 7)) : undefined
-  const view = useMemo(() => (data && plan ? viewMonth(plan, data.purchases, today, data.opening[today.slice(0, 7)]) : null), [data, plan, today])
+  // Before the start date the home page shows the first day, full and untouched.
+  const startsOn = data?.startsOn ?? null
+  const notYet = Boolean(startsOn && today < startsOn)
+  const day = notYet ? startsOn! : today
+  const plan = data ? planFor(data.plans, monthOf(day)) : undefined
+  const counted = useMemo(() => (data ? (startsOn ? data.purchases.filter((p) => p.date >= startsOn || monthOf(p.date) !== monthOf(startsOn)) : data.purchases) : []), [data, startsOn])
+  const view = useMemo(() => (data && plan ? viewMonth(plan, counted, day, data.opening[monthOf(day)]) : null), [data, plan, counted, day])
 
   if (broken) {
     return (
@@ -157,8 +163,8 @@ export function App() {
     if (isIPhone() && !onHomeScreen() && !skipInstall) return <InstallFirst onSkip={() => setSkipInstall(true)} />
     return (
       <>
-        <Setup today={today} onDone={async (p, already) => {
-          const ok = await attempt(() => saveSetup(p, already, today))
+        <Setup today={today} onDone={async (p, already, on) => {
+          const ok = await attempt(() => saveSetup(p, already, today, on))
           if (ok) {
             void askToKeepData()
             load()
@@ -205,11 +211,18 @@ export function App() {
     return ok
   }
 
-  const words = describe(view, quietStreak(plan, data.purchases, today, data.startedOn ?? today), money)
+  const toGo = notYet ? daysBetween(today, day) : 0
+  const words = notYet
+    ? { word: `Starts ${plainDay(day)}`, detail: toGo === 1 ? 'Tomorrow' : `${toGo} days to go` }
+    : describe(view, quietStreak(plan, data.purchases, today, data.startedOn ?? today), money)
+  // Only offered in the month it was set up, when waiting for the 1st still makes sense.
+  const canWait = dayNumber(today) > 1 && data.startedOn !== null && monthOf(data.startedOn) === monthOf(today)
+  const start = notYet ? { on: day, set: true } : canWait ? { on: nextFirst(today), set: false } : null
 
-  const waiting = toSort(data.purchases).length
+  const waiting = notYet ? 0 : toSort(data.purchases).length
 
   function openEntry(next: Entry) {
+    if (notYet && !next.editing) return say('Nothing to add yet', undefined, `Counting starts ${plainDay(day)}`)
     setToast(null)
     setEntry(next)
     setBehind(true)
@@ -221,9 +234,19 @@ export function App() {
   }
   /** Pages open out of their row in the menu. Once one covers the menu, the menu is put away, so closing goes straight home. */
   function openPage(name: PageName, row: HTMLElement) {
+    if (name === 'start') return void changeStart(notYet ? null : nextFirst(today))
     const button = menu
     setScreen({ name, from: () => (row.isConnected ? row : (button?.() ?? null)) })
     setTimeout(closeMenu, 560)
+  }
+
+  async function changeStart(on: Day | null) {
+    if (!(await attempt(() => saveStart(on, today)))) return
+    load()
+    setMenu(null)
+    setBehind(false)
+    if (on) say('You\u2019re all set', undefined, `Nothing counts until ${plainDay(on)}`)
+    else say('Counting from today')
   }
 
   async function bringIn(c: Changes) {
@@ -260,16 +283,16 @@ export function App() {
 
   return (
     <>
-      <Home onSort={(from) => { setToast(null); setScreen({ name: 'sort', from }); setBehind(true) }} plan={plan} view={view} words={words} purchases={data.purchases} today={today} behind={behind} waiting={waiting} message={screen ? null : message}
+      <Home onSort={(from) => { setToast(null); setScreen({ name: 'sort', from }); setBehind(true) }} plan={plan} view={view} words={words} purchases={counted} today={day} notYet={notYet} behind={behind} waiting={waiting} message={screen ? null : message}
         onAdd={(from) => openEntry({ from })} onEdit={(editing, from) => openEntry({ editing, from })} onMenu={openMenu} />
-      {menu && <Menu view={view} waiting={waiting} live={linked} from={menu} onOpen={openPage} onClose={closeMenu} onLeave={forward} />}
+      {menu && <Menu view={view} waiting={waiting} live={linked} start={start} from={menu} onOpen={openPage} onClose={closeMenu} onLeave={forward} />}
       {screen?.name === 'install' && <Install from={screen.from} {...close} />}
       {screen?.name === 'budgets' && <Budgets plan={plan} from={screen.from} onSave={changePlan} {...close} />}
       {screen?.name === 'sort' && <Sort plan={plan} purchases={data.purchases} today={today} from={screen.from} onSort={sort} {...close} />}
       {screen?.name === 'card' && (
         <Card purchases={data.purchases} seen={data.seen} learned={data.learned} opening={data.opening} last={data.lastImport} today={today} from={screen.from}
           onImport={bringIn} onUndo={takeBack} {...close}
-          live={<Live link={data.link} heard={data.heard} skipped={data.skipped} purchases={data.purchases} today={today} onChange={load} onDisconnect={unlink} />} />
+          live={<Live link={data.link} heard={data.heard} skipped={data.skipped} purchases={data.purchases} today={today} startsOn={data.startsOn} onChange={load} onDisconnect={unlink} />} />
       )}
       {screen?.name === 'purchases' && (
         <Purchases purchases={data.purchases} opening={data.opening} planFor={(m) => planFor(data.plans, m) ?? plan} today={today} from={screen.from} message={message}
@@ -287,7 +310,7 @@ function ToastBar({ toast }: { toast: Toast | null }) {
   return (
     <div className="toast-area" role="status">
       {toast && (
-        <div className="toast" key={toast.key}><span>{toast.text}</span>{toast.kind && <span className="toast-kind"><CategoryIcon id={toast.kind} size={19} />{categoryName(toast.kind)}</span>}</div>
+        <div className="toast" key={toast.key}><span>{toast.text}</span>{toast.kind && <span className="toast-kind"><CategoryIcon id={toast.kind} size={19} />{categoryName(toast.kind)}</span>}{toast.note && <span className="toast-kind">{toast.note}</span>}</div>
       )}
     </div>
   )

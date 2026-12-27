@@ -1,6 +1,6 @@
 import { arrive, pingWords, type Arrival, type Outcome } from './alerts'
 import type { CategoryId } from './categories'
-import { toDay } from './dates'
+import { toDay, type Day } from './dates'
 import { forgetLink, getLink, loadAll, saveLink, takeIn, type Link } from './db'
 import { newLock, open, randomText, toBytes } from './envelope'
 import { money } from './money'
@@ -128,13 +128,14 @@ export async function collect(): Promise<Outcome[]> {
  * waits at the relay until the app is opened.
  */
 
-type Note = { plans: Plan[]; purchases: Purchase[]; learned: Record<string, CategoryId>; opening: Record<string, number> }
+type Note = { plans: Plan[]; purchases: Purchase[]; learned: Record<string, CategoryId>; opening: Record<string, number>; startsOn: Day | null }
 const NOTE = '/money-tracker/month-note'
 
 export async function leaveNote(n: Note): Promise<void> {
   if (!('caches' in globalThis)) return
   const month = toDay(new Date()).slice(0, 7)
-  const note: Note = { ...n, purchases: n.purchases.filter((p) => p.date.startsWith(month)) }
+  const { plans, learned, opening, startsOn } = n
+  const note: Note = { plans, learned, opening, startsOn, purchases: n.purchases.filter((p) => p.date.startsWith(month)) }
   await (await caches.open('month-note')).put(NOTE, new Response(JSON.stringify(note))).catch(() => null)
 }
 export const dropNote = () => ('caches' in globalThis ? caches.delete('month-note') : Promise.resolve(false))
@@ -168,7 +169,7 @@ export async function onPing(message: Arrival): Promise<PingNote> {
   } catch { /* the database isn't available right now */ }
   try {
     const note = (await (await (await caches.open('month-note')).match(NOTE))!.json()) as Note
-    const [o] = arrive([message], note.purchases, note.learned)
+    const [o] = arrive([message], note.purchases, note.learned, note.startsOn)
     const purchases = o.kind === 'purchase' ? [...note.purchases.filter((p) => p.id !== o.purchase.id), o.purchase] : note.purchases
     await leaveNote({ ...note, purchases })
     return words(o, note.plans, purchases, note.opening, false)

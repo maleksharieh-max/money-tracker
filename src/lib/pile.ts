@@ -95,6 +95,8 @@ export type Frame = {
   days: { base: number; tall: number }
   colors: { ghost: string; ink: string; soft: string; spent: string; tag: string; tagInk: string; save: string; saveInk: string }
   saveLabel: string
+  /** What the marker on the ruler says. "Today" unless tracking hasn't started. */
+  tag?: string
 }
 
 export const PAD = 20
@@ -268,6 +270,6 @@ function drawRuler(g: CanvasRenderingContext2D, s: Scene, f: Frame, alpha: numbe
   g.fill()
   g.fillStyle = f.colors.tagInk
   g.font = "700 14px 'Archivo', sans-serif"
-  g.fillText('Today', f.right + 9, mark + 1)
+  g.fillText(f.tag ?? 'Today', f.right + 9, mark + 1)
   g.globalAlpha = 1
 }

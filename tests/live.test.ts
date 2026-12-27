@@ -107,6 +107,16 @@ group('turning it into purchases', () => {
   })
 })
 
+group('before the day tracking starts', () => {
+  const at = new Date(2030, 3, 30, 23, 59).getTime()
+  test('a purchase is heard but not counted, right up to midnight', () => {
+    const [before, after] = arrive([{ id: 'item:1', at, text: 'Burger Place | $12.50' }, { id: 'item:2', at: at + 60_000, text: 'Burger Place | $12.50' }], [], {}, '2030-05-01')
+    expect(before).toEqual({ id: 'item:1', at, kind: 'early', cents: 1250, place: 'Burger Place', startsOn: '2030-05-01' })
+    expect(after).toMatchObject({ kind: 'purchase', purchase: { date: '2030-05-01' } })
+    expect(pingWords(before, null, () => true, money)).toEqual({ title: '$12.50 at Burger Place', body: 'It works. This one doesn\u2019t count, because you start May 1.' })
+  })
+})
+
 group('the words in the ping', () => {
   const plan: Plan = { month: '2030-04', tank: 62000, save: 8000, limits: {}, kinds: defaultKinds() }
   const at = new Date(2030, 3, 18, 12).getTime()
