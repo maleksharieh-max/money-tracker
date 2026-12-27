@@ -134,7 +134,7 @@ test('disconnecting erases the relay and stops listening', async ({ page }) => {
 
 test('a ping arrives with the app closed: it is saved and says what is left', async ({ page, context, browserName }) => {
   test.skip(browserName !== 'chromium', 'only Chromium lets a test hand a ping to the helper')
-  await context.grantPermissions(['notifications'])
+  await context.grantPermissions(['notifications'], { origin: 'http://localhost:4173' })
   await setUp(page)
   await connect(page)
   await page.waitForFunction(() => navigator.serviceWorker.controller?.state === 'activated')
@@ -143,14 +143,22 @@ test('a ping arrives with the app closed: it is saved and says what is left', as
   await own.send('ServiceWorker.enable')
   const registrationId = await found
   const ping = (id: string, text: string) => own.send('ServiceWorker.deliverPushMessage', { origin: 'http://localhost:4173', registrationId, data: JSON.stringify({ id, at: Date.now(), text }) })
-  const shown = () => page.evaluate(async () => (await (await navigator.serviceWorker.ready).getNotifications()).map((n) => [n.title, n.body]))
+  // Listens in on the helper. By tag, because a second ping with the same tag replaces the first.
+  const [worker] = context.serviceWorkers()
+  await worker.evaluate(() => {
+    const me = self as unknown as { registration: ServiceWorkerRegistration; pings: Record<string, string[]> }
+    me.pings = {}
+    const real = me.registration.showNotification.bind(me.registration)
+    me.registration.showNotification = (title, o) => { me.pings[o!.tag!] = [title, o!.body!]; return real(title, o) }
+  })
+  const shown = () => worker.evaluate(() => Object.values((self as unknown as { pings: Record<string, string[]> }).pings))
 
   await ping('item:one', 'Starbucks | $6.25')
+  await expect(says(page), 'the purchase was saved and the open app heard about it').toContainText('$613.75 left')
   await expect.poll(shown).toHaveLength(1)
   const [[title, body]] = await shown()
   expect(title).toBe('$6.25 at Starbucks')
   expect(body).toMatch(/^\$613 left\. /)
-  await expect(says(page)).toContainText('$613.75 left')
 
   // Heard again from the bank's alert: same purchase, same ping, still counted once.
   await ping('item:two', 'You spent $6.25 at STARBUCKS')

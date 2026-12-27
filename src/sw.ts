@@ -25,7 +25,8 @@ self.addEventListener('push', (e) => {
       ? await onPing(message)
       : { title: 'Money Tracker', body: 'Open to see what\u2019s left.', tag: 'plain', outcome: null, saved: false }
     // iPhones turn pings off for good if one arrives without showing something, so this always shows.
-    await self.registration.showNotification(title, { body, tag, icon: 'icon-192.png', badge: 'icon-192.png' })
+    // If the phone refuses, the purchase is already saved, so carry on and tell the app.
+    await self.registration.showNotification(title, { body, tag, icon: 'icon-192.png', badge: 'icon-192.png' }).catch(() => null)
     for (const w of await windows()) w.postMessage({ type: 'arrived', outcomes: outcome ? [outcome] : [] })
     if (saved && message) await tidy(message).catch(() => null)
   })())
