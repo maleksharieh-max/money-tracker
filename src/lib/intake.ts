@@ -169,7 +169,8 @@ export function compare(parsed: Parsed, purchases: Purchase[], seen: Record<stri
   }
   const nextSeen = Object.fromEntries([...inFile].map(([key, n]) => [key, Math.max(n, seen[key] ?? 0)]))
 
-  const open = new Set(purchases.filter((p) => !p[parsed.kind]))
+  // A tap that already came in live can turn up again in the Apple Pay list, so it stays open to match.
+  const open = new Set(purchases.filter((p) => !p[parsed.kind] || (parsed.kind === 'tap' && p.tap!.startsWith('item:'))))
   const best = (row: Row, test: (p: Purchase) => boolean) => {
     const found = [...open].filter((p) => near(p.date, row.date) && test(p))
     found.sort((a, b) => Number(alike(row, b)) - Number(alike(row, a)) || Math.abs(daysBetween(a.date, row.date)) - Math.abs(daysBetween(b.date, row.date)))

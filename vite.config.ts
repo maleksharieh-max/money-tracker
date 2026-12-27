@@ -6,15 +6,16 @@ import { VitePWA } from 'vite-plugin-pwa'
 // Every file path has to start with that, or the page loads blank.
 const base = '/money-tracker/'
 
-// Tells the browser to refuse any connection to another website.
-// Even a mistake in this code couldn't send data out.
+// Tells the browser to refuse any connection to another website, so a mistake in this code
+// couldn't send data out. The one exception is workers.dev, where the user's own relay lives.
+// The app doesn't contact it, or anything else, until a relay has been connected by hand.
 const csp = [
   "default-src 'none'",
   "script-src 'self'",
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data:",
   "font-src 'self'",
-  "connect-src 'self'",
+  "connect-src 'self' https://*.workers.dev",
   "manifest-src 'self'",
   "worker-src 'self'",
   "base-uri 'none'",
@@ -38,7 +39,11 @@ export default defineConfig({
       registerType: 'autoUpdate',
       injectRegister: 'script-defer',
       includeAssets: ['apple-touch-icon.png'],
-      workbox: { globPatterns: ['**/*.{js,css,html,woff2,svg,png}'], cleanupOutdatedCaches: true, clientsClaim: true, skipWaiting: true },
+      // Our own background helper, because it also takes in purchases while the app is closed.
+      strategies: 'injectManifest',
+      srcDir: 'src',
+      filename: 'sw.ts',
+      injectManifest: { globPatterns: ['**/*.{js,css,html,woff2,svg,png}'] },
       manifest: {
         name: 'Money Tracker',
         short_name: 'Money Tracker',

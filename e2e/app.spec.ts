@@ -1,46 +1,8 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
+import { add, bank, open, says, setUp, shut, skipInstallNote } from './helpers'
 
 // All amounts, stores and account numbers are made up.
-
-async function skipInstallNote(page: Page) {
-  await page.getByRole('button', { name: 'Use it in Safari instead' }).click()
-}
-
-async function setUp(page: Page, { already = '' } = {}) {
-  await page.goto('./')
-  await skipInstallNote(page)
-  await page.getByLabel('Your monthly limit').fill('620')
-  await page.getByLabel('Keep for savings each month').fill('80')
-  if (already) await page.getByLabel(/^Already spent in/).fill(already)
-  await page.getByLabel('Eating out limit').fill('230')
-  await page.getByRole('button', { name: 'Start tracking' }).click()
-  await expect(page.locator('.home')).toBeVisible()
-}
-
-async function add(page: Page, amount: string, category: string) {
-  await page.getByRole('button', { name: 'Add a purchase' }).click()
-  for (const c of amount) await page.getByRole('button', { name: c === '.' ? 'Decimal point' : c, exact: true }).click()
-  await page.getByRole('dialog', { name: 'Add a purchase' }).getByRole('button', { name: new RegExp(`^${category}`) }).click()
-  await expect(page.getByRole('dialog', { name: 'Add a purchase' })).toBeHidden()
-}
-
-/** Opens a page from the menu and waits for the menu to be put away behind it. */
-async function open(page: Page, row: RegExp, title: string) {
-  await page.getByRole('button', { name: /^Menu/ }).click()
-  await page.getByRole('dialog', { name: 'Menu' }).getByRole('button', { name: row }).click()
-  const dialog = page.getByRole('dialog', { name: title })
-  await expect(dialog).toBeVisible()
-  await expect(page.getByRole('dialog', { name: 'Menu' })).toBeHidden()
-  return dialog
-}
-async function shut(page: Page) {
-  await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click()
-  await expect(page.getByRole('dialog')).toBeHidden()
-}
-
-/** What the home page tells a screen reader, which has the exact amounts. */
-const says = (page: Page) => page.locator('.home .state')
 
 /** Counts separate solid shapes along one row of the drawing, to check what is really on screen. */
 const shapesAcross = (page: Page, at: number, until = 0.82) =>
@@ -58,12 +20,6 @@ const solid = (page: Page) =>
     for (let i = 3; i < data.length; i += 4) if (data[i] > 90) n++
     return n / (cv.width * cv.height)
   })
-
-const bank = (...rows: [string, string, string][]) => ({
-  name: 'export.csv',
-  mimeType: 'text/csv',
-  buffer: Buffer.from(['"Account Type","Account Number","Transaction Date","Cheque Number","Description 1","Description 2","CAD$","USD$"', ...rows.map(([d, t, a]) => `Visa,9999000011112222,${d},,"${t}",,"${a}",`)].join('\r\n')),
-})
 
 test('an iPhone is told to install first, because Safari data does not carry over', async ({ page }) => {
   await page.goto('./')

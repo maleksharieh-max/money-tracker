@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { categoryName, type CategoryId } from '../lib/categories'
 import { friendlyDay, monthName, toDay, type Day } from '../lib/dates'
 import { compare, monthTotals, readFile, settle, type Batch, type Changes, type Match, type Preview } from '../lib/intake'
@@ -18,13 +18,14 @@ type Props = {
   onUndo: (b: Batch) => Promise<boolean>
   onClose: () => void
   onLeave: () => void
+  live: ReactNode
 }
 
 /** "today", "yesterday" or "on Monday, April 15", to sit inside a sentence. */
 const when = (day: Day, today: Day) => { const d = friendlyDay(day, today); return d === 'Today' || d === 'Yesterday' ? d.toLowerCase() : `on ${d}` }
 const many = (n: number, one: string, more = one + 's') => `${n.toLocaleString('en-CA')} ${n === 1 ? one : more}`
 
-export function Card({ purchases, seen, learned, opening, last, today, from, onImport, onUndo, onClose, onLeave }: Props) {
+export function Card({ purchases, seen, learned, opening, last, today, from, onImport, onUndo, onClose, onLeave, live }: Props) {
   const [preview, setPreview] = useState<Preview | null>(null)
   const [answers, setAnswers] = useState<Map<Match, boolean>>(new Map())
   const [problem, setProblem] = useState('')
@@ -35,7 +36,7 @@ export function Card({ purchases, seen, learned, opening, last, today, from, onI
     if (!file) return
     const text = await file.text().catch(() => null)
     const parsed = text === null ? null : readFile(text)
-    if (!parsed) return setProblem('That file isn\u2019t one I can read. It needs to be the CSV from your bank, or the Apple Pay list from Shortcuts.')
+    if (!parsed) return setProblem('That file isn\u2019t one I can read. It needs to be the CSV from your bank\u2019s website.')
     setAnswers(new Map())
     setPreview(compare(parsed, purchases, seen, learned))
   }
@@ -96,8 +97,10 @@ export function Card({ purchases, seen, learned, opening, last, today, from, onI
         </>
       ) : (
         <div className="scroll" tabIndex={0}>
-          <p className="lead">Pick the CSV from your bank&rsquo;s website, or the list your iPhone keeps from Apple Pay. Nothing is saved until you&rsquo;ve seen it.</p>
-          <label className="primary file">
+          {live}
+          <h3 className="apart">Bring in a bank file</h3>
+          <p className="hint">Download the CSV from your bank&rsquo;s website. It fills in older months and anything that was missed, and joins what&rsquo;s already here. Nothing is saved until you&rsquo;ve seen it.</p>
+          <label className="second file">
             Choose a file
             <input type="file" accept=".csv,.txt,text/csv,text/plain,text/comma-separated-values" onChange={(e) => { void choose(e.target.files?.[0]); e.target.value = '' }} />
           </label>
@@ -108,18 +111,6 @@ export function Card({ purchases, seen, learned, opening, last, today, from, onI
               <button type="button" className="text-button" disabled={busy} onClick={async () => { setBusy(true); if (!(await onUndo(last))) setProblem(NOT_SAVED); setBusy(false) }}>Undo that</button>
             </div>
           )}
-
-          <h3>Have your iPhone keep a list</h3>
-          <p className="hint">It writes down every Apple Pay tap by itself. Set it up once, in the Shortcuts app.</p>
-          <ol className="steps">
-            <li>Tap <b>Automation</b>, then <b>+</b>, then <b>Wallet</b>. Older iPhones call it <b>Transaction</b>.</li>
-            <li>Pick your card and <b>Run Immediately</b>.</li>
-            <li>Add the action <b>Text</b>. Insert <b>Shortcut Input</b> and tap it to pick <b>Merchant</b>, type a <b>|</b>, insert it again for <b>Amount</b>, type another <b>|</b>, then insert <b>Current Date</b>.</li>
-            <li>Add the action <b>Append to Text File</b> and name the file <b>money.txt</b>.</li>
-            <li>Pay for something with a tap, then come back here and choose <b>money.txt</b>.</li>
-          </ol>
-          <p className="hint">On iOS 27, also tap the info button in the shortcut, then Privacy, and turn on Allow Running When Locked.</p>
-          <p className="hint">This only hears taps with this iPhone. Online orders, subscriptions and the plastic card come from the bank file, and anything in both is joined into one.</p>
         </div>
       )}
     </Morph>

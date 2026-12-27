@@ -155,6 +155,30 @@ dialog::backdrop { background: transparent; }
 .hint + .hint { margin-top: 10px; }
 .hero { font-size: 104px; font-weight: 760; font-stretch: 74%; letter-spacing: -0.035em; line-height: 0.85; margin: 6px 0 8px -3px; font-variant-numeric: tabular-nums; }
 .hero + .lead { margin-bottom: 20px; }
+.second { width: 100%; min-height: 60px; padding: 0 20px; font-weight: 700; font-size: 18px; box-shadow: inset 0 0 0 1.5px var(--ink-2); transition: opacity 0.2s; }
+.second:active { opacity: 0.7; }
+.second:disabled { opacity: 0.38; }
+.gap { margin-top: 18px; }
+.hint.gap { margin-top: 12px; }
+.page h3.apart { margin-top: 38px; padding-top: 22px; border-top: 1px solid var(--hair); }
+.live-word { display: flex; align-items: center; gap: 14px; font-size: 64px; font-weight: 760; font-stretch: 74%; letter-spacing: -0.03em; line-height: 0.95; margin: 4px 0 12px -2px; }
+/* a stub of the pile: gray until something has come through it */
+.live-word i { width: 26px; height: 42px; margin-left: 2px; background: linear-gradient(color-mix(in srgb, var(--ink) 34%, transparent) 0 33%, color-mix(in srgb, var(--ink) 24%, transparent) 0 66%, color-mix(in srgb, var(--ink) 16%, transparent) 0); }
+.live-word .is-on { background: linear-gradient(#5fe3a3 0 33%, #31c783 0 66%, #169c61 0); }
+.steps a { color: inherit; font-weight: 700; text-decoration: underline; text-underline-offset: 4px; }
+.steps label { display: block; margin-bottom: 8px; }
+.line-input { width: 100%; height: 54px; border: 0; border-radius: 0; padding: 0 14px; font: inherit; font-size: 17px; color: var(--ink); background: var(--well); }
+.line-input::placeholder { color: var(--ink-2); }
+.the-link { display: block; margin-top: 6px; font-size: 14px; overflow-wrap: anywhere; color: var(--ink); user-select: all; -webkit-user-select: all; }
+.skipped li { padding: 12px 0; border-top: 1px solid var(--hair); }
+.skipped li:first-child { margin-top: 8px; }
+.skipped .hint { margin-top: 3px; overflow-wrap: anywhere; }
+.more { margin-top: 24px; border-top: 1px solid var(--hair); }
+.more summary { min-height: 60px; display: flex; align-items: center; justify-content: space-between; font-size: 20px; font-weight: 700; cursor: pointer; list-style: none; }
+.more summary::-webkit-details-marker { display: none; }
+.more summary::after { content: '+'; font-size: 28px; font-weight: 500; }
+.more[open] summary::after { content: '\2212'; }
+.more .gap:first-of-type { margin-top: 4px; }
 .question { margin-top: 26px; padding: 16px; background: var(--well); }
 .question legend { float: left; font-size: 19px; font-weight: 700; margin-bottom: 8px; padding: 0; }
 .question p { clear: both; margin-bottom: 6px; line-height: 1.35; }

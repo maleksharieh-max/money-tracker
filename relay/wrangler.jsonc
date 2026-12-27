@@ -1,0 +1,10 @@
+{
+  "name": "money-relay",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-01",
+  "workers_dev": true,
+  // Keep no logs, so nothing about a purchase is written down on the way through.
+  "observability": { "enabled": false },
+  "durable_objects": { "bindings": [{ "name": "BOX", "class_name": "Box" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Box"] }]
+}

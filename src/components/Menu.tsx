@@ -4,12 +4,12 @@ import { Morph } from './Morph'
 
 export type PageName = 'card' | 'sort' | 'purchases' | 'budgets'
 type From = () => HTMLElement | null
-type Props = { view: MonthView; waiting: number; from: From; onOpen: (name: PageName, row: HTMLElement) => void; onClose: () => void; onLeave: () => void }
+type Props = { view: MonthView; waiting: number; live: boolean; from: From; onOpen: (name: PageName, row: HTMLElement) => void; onClose: () => void; onLeave: () => void }
 
-export function Menu({ view, waiting, from, onOpen, onClose, onLeave }: Props) {
+export function Menu({ view, waiting, live, from, onOpen, onClose, onLeave }: Props) {
   const rows: [PageName, string, string][] = [
     ...(waiting ? [['sort', `Sort ${waiting} ${waiting === 1 ? 'place' : 'places'}`, 'New places from your card'] as [PageName, string, string]] : []),
-    ['card', 'Card purchases', 'From your bank or Apple Pay'],
+    ['card', 'Card purchases', live ? 'Live from your iPhone' : 'Make it live, or bring in a file'],
     ['purchases', 'All purchases', `${money(view.spent)} discretionary, ${money(view.essentials)} essential`],
     ['budgets', 'Budgets', 'Your limit, savings and the look'],
   ]

@@ -2,16 +2,19 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Budgets } from './components/Budgets'
 import { Card } from './components/Card'
 import { Home } from './components/Home'
+import { Live } from './components/Live'
 import { Menu, type PageName } from './components/Menu'
 import { NOT_SAVED } from './components/Morph'
 import { Purchases } from './components/Purchases'
 import { QuickAdd } from './components/QuickAdd'
 import { InstallFirst, Setup } from './components/Setup'
 import { Sort } from './components/Sort'
+import type { Outcome } from './lib/alerts'
 import { categoryName, type CategoryId } from './lib/categories'
 import { toDay, type Day } from './lib/dates'
-import { askToKeepData, deletePurchase, loadAll, savePlan, savePurchase, saveImport, saveSetup, saveSorted, undoImport, type Everything } from './lib/db'
+import { askToKeepData, deletePurchase, loadAll, savePlan, savePurchase, saveImport, saveSetup, saveSorted, undoImport, type Everything, type Link } from './lib/db'
 import { toSort, type Batch, type Changes, type Pile } from './lib/intake'
+import { collect, disconnect, dropNote, keepPings, leaveNote } from './lib/live'
 import { money } from './lib/money'
 import { placeKey } from './lib/places'
 import { describe, planFor, quietStreak, viewMonth, type Plan, type Purchase } from './lib/month'
@@ -67,12 +70,55 @@ export function App() {
     return () => clearTimeout(timer)
   }, [toast])
 
-  const say = (text: string, undo?: () => void) => setToast({ text, undo, key: ++toastKey.current })
+  const say = useCallback((text: string, undo?: () => void) => setToast({ text, undo, key: ++toastKey.current }), [])
   const forward = useCallback(() => setBehind(false), [])
   const stay = useCallback(() => {}, [])
   const closeScreen = useCallback(() => setScreen(null), [])
   const closeMenu = useCallback(() => setMenu(null), [])
   const closeEntry = useCallback(() => setEntry(null), [])
+
+  /** Something came in from the iPhone. Reload, so the pile moves, and say what it was. */
+  const arrived = useCallback((all: Outcome[]) => {
+    loadAll().then(setData, () => {})
+    const bought = all.flatMap((o) => (o.kind === 'purchase' && o.isNew ? [o.purchase] : []))
+    if (bought.length === 1) {
+      const [p] = bought
+      say(`${money(p.cents, { alwaysCents: true })}${p.place && p.place !== 'Unknown' ? ` at ${p.place}` : ''}`, () => void deletePurchase(p.id).then(() => loadAll()).then(setData, () => say(NOT_SAVED)))
+    } else if (bought.length) say(`${bought.length} purchases came in`)
+    else if (all.some((o) => o.kind === 'test')) say('Your shortcut got through')
+  }, [say])
+
+  // While the app is on screen, keep checking for purchases. It asks nobody anything until a relay is connected.
+  const linked = Boolean(data?.link)
+  useEffect(() => {
+    if (!linked) return
+    let busy = false
+    const check = async () => {
+      if (busy || document.visibilityState !== 'visible') return
+      busy = true
+      const got = await collect().catch(() => []) // offline is fine, they wait
+      busy = false
+      if (got.length) arrived(got)
+    }
+    const heard = (e: MessageEvent) => {
+      if (e.data?.type !== 'arrived') return
+      if (e.data.outcomes.length) arrived(e.data.outcomes as Outcome[])
+      else void check()
+    }
+    void check()
+    const timer = setInterval(check, 8000)
+    document.addEventListener('visibilitychange', check)
+    navigator.serviceWorker?.addEventListener('message', heard)
+    return () => {
+      clearInterval(timer)
+      document.removeEventListener('visibilitychange', check)
+      navigator.serviceWorker?.removeEventListener('message', heard)
+    }
+  }, [linked, arrived])
+
+  const link = data?.link
+  useEffect(() => { if (link) void keepPings(link) }, [link])
+  useEffect(() => { if (data?.link) void leaveNote(data) }, [data])
 
   /** Runs a save and says so plainly if the phone refuses it. */
   async function attempt(work: () => Promise<unknown>): Promise<boolean> {
@@ -184,6 +230,12 @@ export function App() {
     return ok
   }
 
+  async function unlink(l: Link) {
+    await attempt(() => disconnect(l))
+    await dropNote()
+    load()
+  }
+
   const close = { onClose: closeScreen, onLeave: forward }
   // An open page covers everything outside it, so the message has to sit inside whichever is showing.
   const message = <ToastBar toast={toast} onDone={() => setToast(null)} />
@@ -192,12 +244,13 @@ export function App() {
     <>
       <Home plan={plan} view={view} words={words} purchases={data.purchases} today={today} behind={behind} waiting={waiting} message={screen ? null : message}
         onAdd={(from) => openEntry({ from })} onEdit={(editing, from) => openEntry({ editing, from })} onMenu={openMenu} />
-      {menu && <Menu view={view} waiting={waiting} from={menu} onOpen={openPage} onClose={closeMenu} onLeave={forward} />}
+      {menu && <Menu view={view} waiting={waiting} live={linked} from={menu} onOpen={openPage} onClose={closeMenu} onLeave={forward} />}
       {screen?.name === 'budgets' && <Budgets plan={plan} from={screen.from} onSave={changePlan} {...close} />}
       {screen?.name === 'sort' && <Sort plan={plan} purchases={data.purchases} today={today} from={screen.from} onSort={sort} {...close} />}
       {screen?.name === 'card' && (
         <Card purchases={data.purchases} seen={data.seen} learned={data.learned} opening={data.opening} last={data.lastImport} today={today} from={screen.from}
-          onImport={bringIn} onUndo={takeBack} {...close} />
+          onImport={bringIn} onUndo={takeBack} {...close}
+          live={<Live link={data.link} heard={data.heard} skipped={data.skipped} purchases={data.purchases} today={today} onChange={load} onDisconnect={unlink} />} />
       )}
       {screen?.name === 'purchases' && (
         <Purchases purchases={data.purchases} opening={data.opening} planFor={(m) => planFor(data.plans, m) ?? plan} today={today} from={screen.from} message={message}
