@@ -7,6 +7,9 @@ import { add, bank, open, says, setUp, shut } from './helpers'
 
 const RELAY = 'money-relay.example.workers.dev'
 
+// In Safari's engine the background helper's requests can't be sent to the local relay, so it stays off there.
+test.use({ serviceWorkers: async ({ browserName }, use) => use(browserName === 'webkit' ? 'block' : 'allow') })
+
 test.beforeEach(async ({ context, browserName }) => {
   if (browserName === 'chromium') return // sent to the local relay by the browser's own settings
   const api = await request.newContext({ ignoreHTTPSErrors: true })
@@ -134,7 +137,7 @@ test('a ping arrives with the app closed: it is saved and says what is left', as
   await context.grantPermissions(['notifications'])
   await setUp(page)
   await connect(page)
-  await page.evaluate(() => navigator.serviceWorker.ready)
+  await page.waitForFunction(() => navigator.serviceWorker.controller?.state === 'activated')
   const own = await context.newCDPSession(page)
   const found = new Promise<string>((done) => own.on('ServiceWorker.workerRegistrationUpdated', ({ registrations }) => { const r = registrations.find((x) => x.scopeURL.includes('money-tracker')); if (r) done(r.registrationId) }))
   await own.send('ServiceWorker.enable')

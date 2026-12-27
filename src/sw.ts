@@ -2,7 +2,7 @@
 import { cleanupOutdatedCaches, createHandlerBoundToURL, precacheAndRoute } from 'workbox-precaching'
 import { NavigationRoute, registerRoute } from 'workbox-routing'
 import type { Arrival } from './lib/alerts'
-import { onPing } from './lib/live'
+import { onPing, tidy } from './lib/live'
 
 // The app's background helper. It keeps a copy of the app so it opens with no internet,
 // and it wakes up when a purchase comes in while the app is closed.
@@ -21,12 +21,13 @@ self.addEventListener('push', (e) => {
   e.waitUntil((async () => {
     let message: Arrival | null = null
     try { message = e.data?.json() as Arrival } catch { /* not one of ours */ }
-    const { title, body, tag, outcome } = message?.id
+    const { title, body, tag, outcome, saved } = message?.id
       ? await onPing(message)
-      : { title: 'Money Tracker', body: 'Open to see what\u2019s left.', tag: 'plain', outcome: null }
+      : { title: 'Money Tracker', body: 'Open to see what\u2019s left.', tag: 'plain', outcome: null, saved: false }
     // iPhones turn pings off for good if one arrives without showing something, so this always shows.
     await self.registration.showNotification(title, { body, tag, icon: 'icon-192.png', badge: 'icon-192.png' })
     for (const w of await windows()) w.postMessage({ type: 'arrived', outcomes: outcome ? [outcome] : [] })
+    if (saved && message) await tidy(message).catch(() => null)
   })())
 })
 

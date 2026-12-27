@@ -61,6 +61,7 @@ export type Pings = 'on' | 'blocked' | 'unsupported' | 'failed'
 export const canPing = () => 'Notification' in globalThis && 'PushManager' in globalThis && 'serviceWorker' in navigator
 
 async function subscribe(link: Link): Promise<Pings> {
+  if (!(await navigator.serviceWorker.getRegistration())) return 'failed' // or the next line would wait forever
   const worker = await navigator.serviceWorker.ready
   const key = toBytes(link.signer)
   let sub = await worker.pushManager.getSubscription()
@@ -97,7 +98,7 @@ export async function disconnect(link: Link): Promise<void> {
   // Forget it here first. The relay deletes its side too, but that part can fail when offline.
   await forgetLink()
   await ask(at(link), link.secret, 'DELETE').catch(() => null)
-  await navigator.serviceWorker?.ready.then((w) => w.pushManager?.getSubscription()).then((s) => s?.unsubscribe()).catch(() => null)
+  await navigator.serviceWorker?.getRegistration().then((w) => w?.pushManager?.getSubscription()).then((s) => s?.unsubscribe()).catch(() => null)
 }
 
 const taken = (link: Link, ids: string[]) => ask(at(link, '/done'), link.secret, 'POST', { ids }).catch(() => null)
@@ -138,36 +139,41 @@ export async function leaveNote(n: Note): Promise<void> {
 }
 export const dropNote = () => ('caches' in globalThis ? caches.delete('month-note') : Promise.resolve(false))
 
-export type PingNote = { title: string; body: string; tag: string; outcome: Outcome | null }
+/** `saved` is false when only the note could be used, so the relay has to keep its copy for the app. */
+export type PingNote = { title: string; body: string; tag: string; outcome: Outcome | null; saved: boolean }
 
-function words(o: Outcome, plans: Plan[], purchases: Purchase[], opening: Record<string, number>): PingNote {
+/** Lets the relay delete its copy, once the purchase is saved and the ping is on screen. */
+export async function tidy(message: Arrival): Promise<void> {
+  const link = await getLink()
+  if (link) await taken(link, [message.id])
+}
+
+function words(o: Outcome, plans: Plan[], purchases: Purchase[], opening: Record<string, number>, saved: boolean): PingNote {
   const today = toDay(new Date())
   const plan = planFor(plans, today.slice(0, 7))
   const view = plan ? viewMonth(plan, purchases, today, opening[today.slice(0, 7)]) : null
   // The same purchase heard twice replaces its first ping instead of adding another.
-  return { ...pingWords(o, view, (c) => plan?.kinds[c] !== 'essential', money), tag: o.kind === 'purchase' ? o.purchase.id : o.kind, outcome: o }
+  return { ...pingWords(o, view, (c) => plan?.kinds[c] !== 'essential', money), tag: o.kind === 'purchase' ? o.purchase.id : o.kind, outcome: saved ? o : null, saved }
 }
 
 export async function onPing(message: Arrival): Promise<PingNote> {
   try {
-    const link = await getLink()
     const [o] = await takeIn([message])
-    if (link) await taken(link, [message.id])
     const all = await loadAll()
     await leaveNote(all)
-    if (o) return words(o, all.plans, all.purchases, all.opening)
+    if (o) return words(o, all.plans, all.purchases, all.opening, true)
     // The app was open and got there first. Say the same thing it would have said.
     const mine = all.purchases.find((p) => p.tap === message.id || p.alert === message.id)
-    if (mine) return { ...words({ id: message.id, at: message.at, kind: 'purchase', purchase: mine, isNew: true }, all.plans, all.purchases, all.opening), outcome: null }
+    if (mine) return { ...words({ id: message.id, at: message.at, kind: 'purchase', purchase: mine, isNew: true }, all.plans, all.purchases, all.opening, true), outcome: null }
   } catch { /* the database isn't available right now */ }
   try {
     const note = (await (await (await caches.open('month-note')).match(NOTE))!.json()) as Note
     const [o] = arrive([message], note.purchases, note.learned)
     const purchases = o.kind === 'purchase' ? [...note.purchases.filter((p) => p.id !== o.purchase.id), o.purchase] : note.purchases
     await leaveNote({ ...note, purchases })
-    return { ...words(o, note.plans, purchases, note.opening), outcome: null }
+    return words(o, note.plans, purchases, note.opening, false)
   } catch {
     const [o] = arrive([message], [], {})
-    return { ...pingWords(o, null, () => true, money), tag: message.id, outcome: null }
+    return { ...pingWords(o, null, () => true, money), tag: message.id, outcome: null, saved: false }
   }
 }
