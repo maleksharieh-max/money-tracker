@@ -210,7 +210,7 @@ export function Home({ plan, view, words, purchases, today, behind, waiting, mes
           <div key={c.id} className="cap">
             <b>{!c.limit ? wholeDollars(c.used) : c.rest > 0 ? wholeDollars(c.rest) : 'Used'}</b>
             {columns.length > 5 ? <CategoryIcon id={c.id} size={18} /> : c.name}
-            {!c.limit && <i>no limit</i>}
+            {(!c.limit || c.rest > 0) && <i>{c.limit ? 'left' : 'spent'}</i>}
           </div>
         ))}
       </div>

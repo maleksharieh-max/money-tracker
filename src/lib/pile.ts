@@ -20,6 +20,8 @@ export const TONES: Record<Status, Tone> = {
   near: [[255, 204, 77, 1], [236, 158, 20, 1]],
   low: [[255, 128, 104, 1], [230, 72, 47, 1]],
 }
+/** Gray, for money that is already gone. Green, yellow and red always mean what's left. */
+const SPENT: Tone = [[172, 182, 178, 1], [116, 127, 122, 1]]
 export const css = (c: RGBA, alpha = 1) => `rgba(${Math.round(c[0])},${Math.round(c[1])},${Math.round(c[2])},${c[3] * alpha})`
 
 export type Column = { id: CategoryId; name: string; limit: number | undefined; used: number; rest: number; status: Status }
@@ -49,12 +51,15 @@ export type Scene = {
   tone: Tone
   course: number[]
   lineByDay: number[]
-  columns: { share: number; tone: Tone }[]
+  /** With a limit, the share still left. Without one there is no "left", so it shows what was spent. */
+  columns: { share: number; tone: Tone; limited: boolean }[]
   pace: number
 }
 
 export function sceneFor(plan: Plan, view: MonthView, columns: Column[]): Scene {
   const spendable = plan.tank - plan.save
+  // Half the month's money fills a column, unless one kind of spending has already passed that.
+  const most = Math.max(spendable / 2, ...columns.map((c) => (c.limit ? 0 : c.used * 1.1)))
   return {
     days: view.days,
     past: view.days - view.daysLeft + 1,
@@ -64,7 +69,7 @@ export function sceneFor(plan: Plan, view: MonthView, columns: Column[]): Scene 
     tone: TONES[view.status],
     course: view.course.map((c) => clamp(c / plan.tank)),
     lineByDay: view.course.map((_, i) => (plan.save + (spendable * (view.days - 1 - i)) / view.days) / plan.tank),
-    columns: columns.map((c) => ({ share: c.limit ? clamp(c.rest / c.limit) : 0, tone: TONES[c.status] })),
+    columns: columns.map((c) => (c.limit ? { share: clamp(c.rest / c.limit), tone: TONES[c.status], limited: true } : { share: clamp(c.used / most), tone: SPENT, limited: false })),
     pace: (view.daysLeft - 1) / view.days,
   }
 }
@@ -82,7 +87,7 @@ export function blend(a: Scene, b: Scene, t: number): Scene {
     saveShare: lerp(a.saveShare, b.saveShare, t),
     tone: mixTone(a.tone, b.tone, t),
     course: a.course.map((v, i) => lerp(v, b.course[i], t)),
-    columns: a.columns.map((c, i) => ({ share: lerp(c.share, b.columns[i].share, t), tone: mixTone(c.tone, b.columns[i].tone, t) })),
+    columns: a.columns.map((c, i) => ({ share: lerp(c.share, b.columns[i].share, t), tone: mixTone(c.tone, b.columns[i].tone, t), limited: b.columns[i].limited })),
   }
 }
 
@@ -135,7 +140,7 @@ function place(s: Scene, f: Frame, view: number, i: number): Slab {
     const col = i % k
     const row = Math.floor(i / k)
     const rows = Math.ceil((n - col) / k)
-    const { share, tone } = s.columns[col] ?? { share: 0, tone: s.tone }
+    const { share, tone } = s.columns[col] ?? { share: 0, tone: s.tone, limited: true }
     const each = f.types.tall / rows
     const h = each * clamp(share * rows - row)
     return { x: PAD + col * (cw + GAP), y: f.types.base - row * each - h, w: cw, h, c: mix(tone[1], tone[0], row / Math.max(1, rows - 1)), seam: 1 }
@@ -210,6 +215,7 @@ export function drawPile(g: CanvasRenderingContext2D, s: Scene, f: Frame) {
     const cw = columnWidth(f.w, Math.max(1, s.columns.length))
     const y = f.types.base - s.pace * f.types.tall
     s.columns.forEach((c, i) => {
+      if (!c.limited) return // no limit, so no pace to keep
       const x = PAD + i * (cw + GAP)
       g.globalAlpha = types
       g.strokeStyle = c.share > s.pace ? '#06140d' : f.colors.ink
