@@ -174,7 +174,7 @@ export function App() {
 
   const checked = checkedUpTo(data.purchases)
   const since = checked ? daysBetween(checked, today) : null
-  const card = !data.purchases.some((p) => p.tap) ? 'Load what your iPhone wrote down' : since === null ? 'Not checked against your bank yet' : since > 9 ? `${since} days since you checked your bank` : 'Checked against your bank'
+  const card = !data.purchases.some((p) => p.tap) ? 'Load what your iPhone wrote down' : since === null ? 'Load your Apple Pay list' : since > 9 ? `${since} days since you checked your bank` : 'Checked against your bank'
 
   const waiting = notYet ? 0 : toSort(data.purchases).length
 
@@ -233,7 +233,7 @@ export function App() {
       if (!(await bringIn(settle(p, new Set(), data!.seen, data!.opening, Date.now(), () => crypto.randomUUID())))) return { problem: NOT_SAVED }
     } else if (p.early.length) say(amountAt(p.early.at(-1)!), undefined, `It works. Counting starts ${plainDay(startsOn!)}`)
     else if (parsed.rows.length) say('Nothing new on the list')
-    else if (parsed.blank) say('Your shortcut works', undefined, 'Now pay for something with a tap')
+    else if (parsed.blank) say('Your shortcut works', undefined, 'Now pay for something with Apple Pay')
     else say('There\u2019s nothing on the list yet')
     done()
     return {}

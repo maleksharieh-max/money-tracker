@@ -124,7 +124,7 @@ export function Card({ purchases, seen, learned, opening, last, today, startsOn,
         </>
       ) : (
         <div className="scroll" tabIndex={0}>
-          <p className="lead">{lastTap ? <>Last one from your phone: <b>{amountAt(lastTap)}</b>, {when(lastTap.date, today)}.</> : 'Your iPhone can write down every Apple Pay tap in a list only you have. Load the list here and the app adds what\u2019s new.'}</p>
+          <p className="lead">{lastTap ? <>Last one from your phone: <b>{amountAt(lastTap)}</b>, {when(lastTap.date, today)}.</> : 'Your iPhone can write down your Apple Pay purchases in a list only you have. Load the list here and the app adds what\u2019s new.'}</p>
           <label className="primary file gap">
             Load my Apple Pay list
             <input type="file" accept={FILES} onChange={(e) => { void choose(e.target.files?.[0], close); e.target.value = '' }} />
@@ -132,12 +132,12 @@ export function Card({ purchases, seen, learned, opening, last, today, startsOn,
           <p className="hint gap">Pick <b>money.txt</b>, in the Shortcuts folder of your iCloud Drive. The + button on the home page can load it too.</p>
 
           <h3 className="apart">Catch what Apple Pay misses</h3>
-          <p className="hint">It can&rsquo;t hear online orders, subscriptions or the plastic card, and now and then it misses a tap. Your bank&rsquo;s file has all of them. Load it every week or two: I&rsquo;ll show you what was missed and add it. Nothing gets counted twice.</p>
+          <p className="hint">It can&rsquo;t hear the plastic card or a site where you typed the card in, and now and then it misses one. Add those with the + button. If you can get the bank&rsquo;s file, load it here: I&rsquo;ll show you what was missed and add it. Nothing gets counted twice.</p>
           <label className="second file gap">
             Check it against my bank
             <input type="file" accept={FILES} onChange={(e) => { void choose(e.target.files?.[0], close); e.target.value = '' }} />
           </label>
-          <p className="hint gap">{checked ? `Checked up to ${plainDay(checked)}.` : 'It\u2019s the CSV download on your bank\u2019s website.'}</p>
+          <p className="hint gap">{checked ? `Checked up to ${plainDay(checked)}.` : 'It\u2019s the CSV download on the bank\u2019s website. You never give this app a login.'}</p>
           {problem && <p className="problem" role="alert">{problem}</p>}
           {last && (
             <div className="last">
@@ -157,22 +157,24 @@ export const FILES = '.csv,.txt,text/csv,text/plain,text/comma-separated-values'
 function ShortcutSteps() {
   return (
     <>
-      <p className="hint">You do this once, in the Shortcuts app. When it&rsquo;s done it should match this:</p>
-      <div className="shot recipe" role="img" aria-label="The finished shortcut. When: Wallet, your card. Text: Merchant, a straight line, Amount, a straight line, Current Date. Append to: money.txt.">
-        <p><span>When</span><b>Wallet, my card</b></p>
-        <p className="is-tall"><span>Text</span><b><u>Merchant</u> | <u>Amount</u> | <u>Current Date</u></b></p>
+      <p className="hint">You do this once, in the Shortcuts app. It needs iOS 27. When it&rsquo;s done it should match this:</p>
+      <div className="shot recipe" role="img" aria-label="The finished shortcut. When: I get a notification from Wallet. Text: Notification, a straight line, Current Date. Append to: money.txt.">
+        <p><span>When</span><b>Notification from Wallet</b></p>
+        <p className="is-tall"><span>Text</span><b><u>Notification</u> | <u>Current Date</u></b></p>
         <p><span>Append to</span><b className="is-it">money.txt</b></p>
       </div>
       <ol className="steps">
-        <li>In <b>Shortcuts</b>, start a new automation and pick <b>Wallet</b>. Older iPhones call it <b>Transaction</b>. On iOS 27 it&rsquo;s inside a new shortcut, under <b>Automation</b>.</li>
-        <li>Choose your card and <b>Run Immediately</b>.</li>
-        <li>Add the action <b>Text</b>. Insert <b>Shortcut Input</b> and tap it to pick <b>Merchant</b>. Type <b>|</b>, insert it again for <b>Amount</b>, type <b>|</b>, then insert <b>Current Date</b>.</li>
+        <li>In <b>Shortcuts</b>, tap <b>+</b>, then <b>Edit</b>, then <b>Automation</b>. Pick <b>Notification</b> and choose the <b>Wallet</b> app.</li>
+        <li>Add the action <b>Text</b>. Insert <b>Notification</b>, type <b>|</b>, then insert <b>Current Date</b>.</li>
         <li>Add the action <b>Append to Text File</b>. Name the file <b>money.txt</b> and leave <b>Make New Line</b> on.</li>
-        <li>On iOS 27, tap the info button, then <b>Privacy</b>, and turn on <b>Allow Running When Locked</b>.</li>
+        <li>Check that <b>Automation</b> is on. Then tap the info button, <b>Privacy</b>, and turn on <b>Allow Running When Locked</b>.</li>
+        <li>In iPhone Settings, open <b>Notifications</b>, then <b>Wallet</b>, and turn on <b>Allow Notifications</b>.</li>
         <li>Press play once, then load the list above. I&rsquo;ll tell you if it works.</li>
       </ol>
-      <h3>Hear more than taps</h3>
-      <p className="hint">This needs iOS 27, and purchase alerts turned on in your bank&rsquo;s app. Make a second automation the same way, but pick <b>Notification</b> and your bank&rsquo;s app, and make the Text just <b>Notification</b>, <b>|</b>, <b>Current Date</b>. Use the same money.txt. If both hear the same purchase, it&rsquo;s counted once.</p>
+      <details className="more">
+        <summary>On iOS 26 or older</summary>
+        <p className="hint">Start a new automation and pick <b>Wallet</b> or <b>Transaction</b>, your card, and <b>Run Immediately</b>. In the Text, insert <b>Shortcut Input</b> and tap it to pick <b>Merchant</b>, type <b>|</b>, insert it again for <b>Amount</b>, type <b>|</b>, then <b>Current Date</b>. The rest is the same. This one hears taps in a shop, not Apple Pay online.</p>
+      </details>
     </>
   )
 }

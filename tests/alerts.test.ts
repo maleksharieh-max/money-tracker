@@ -24,7 +24,10 @@ group('reading what the iPhone sends', () => {
     ['A purchase over $1.00 was made. $18.90 at Pizza Place, 7:05 PM', 1890, 'Pizza Place'],
     ['Achat de 12,50 $ chez Caf\u00e9 Rouge avec votre carte', 1250, 'Caf\u00e9 Rouge'],
     ['Burger Place\n$12.50', 1250, 'Burger Place'],
-    ['Wallet\nBurger Place\n$12.50', 1250, null],
+    ['Wallet\nBurger Place\n$12.50', 1250, 'Burger Place'],
+    ['Infinite Points\nBurger Place\n$12.50', 1250, 'Burger Place'],
+    ['Some Visa\nTINYSHOP.COM\nCA$1,022.10, Toronto, ON', 102210, 'TINYSHOP.COM'],
+    ['Blue Card\n$12.50', 1250, null],
     ['Transaction at 7:05 PM: 12.50 CAD at Burger Place', 1250, 'Burger Place'],
   ])('a bank alert: %s', (text, cents, store) => {
     const r = readAlert(text)
@@ -67,6 +70,10 @@ group('the list the iPhone keeps', () => {
     expect(rows('Card used for $18.90 | Jan 3, 2030 at 6:00 PM\nPizza Place | $18.90 | Jan 3, 2030 at 6:01 PM')).toEqual([['Pizza Place', 1890, 'eating', '2030-01-03']])
     expect(rows('PRESTO | $3.30 | Jan 3, 2030 at 8:00 AM\nPRESTO | $3.30 | Jan 3, 2030 at 4:00 PM')).toHaveLength(2)
     expect(rows('Green Cup | $4 | Jan 3, 2030 at 8:00 AM\nYou spent $4.00 at Green Cup | Jan 3, 2030 at 8:00 AM\nGreen Cup | $4 | Jan 3, 2030 at 4:00 PM\nYou spent $4.00 at Green Cup | Jan 3, 2030 at 4:01 PM')).toHaveLength(2)
+  })
+  test('Wallet notifications, spread over lines, in the same list', () => {
+    expect(rows('Some Visa\nStarbucks\n$6.25 | Jan 3, 2030 at 9:05 AM\nSome Visa\nTINYSHOP.COM\n$22.10 | Jan 3, 2030 at 1:10 PM\n | Jan 3, 2030 at 2:00 PM\n').map((r) => r.slice(0, 2))).toEqual([['Starbucks', 625], ['Tinyshop.com', 2210]])
+    expect(rows('Starbucks | $6.25 | Jan 3, 2030 at 9:05 AM\nSome Visa\nStarbucks\n$6.25 | Jan 3, 2030 at 9:05 AM')).toHaveLength(1)
   })
   test('alerts that are not purchases are ignored, and a tap with no amount is pointed out once', () => {
     const text = 'Your payment of $200.00 was received | Jan 3, 2030 at 9:00 AM\nBurger Place |  | Jan 3, 2030 at 1:00 PM\n |  | Jan 3, 2030 at 1:05 PM'

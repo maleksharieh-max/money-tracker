@@ -21,9 +21,9 @@ It installs to a phone's home screen from the browser and works offline. Dark by
 
 ## Card purchases
 
-**The Apple Pay list.** An iPhone Shortcuts automation writes each Apple Pay tap into a text file in the person's own iCloud Drive, one per line: `Store | $12.50 | date`. On iOS 27 the purchase alerts from a bank's own app can go on the same list, as their own words and then the date. The app loads the list from the + button and adds what's new. Setup steps are in the app under Card purchases.
+**The Apple Pay list.** An iPhone Shortcuts automation writes each Apple Pay purchase into a text file in the person's own iCloud Drive. On iOS 27 it listens to Wallet's notifications, which covers Apple Pay in shops and online: the notification's words, then `| date`. On older versions it listens to taps: `Store | $12.50 | date`. Both can share one list, and a purchase heard both ways counts once. The app loads the list from the + button and adds what's new. Setup steps are in the app under Card purchases.
 
-**The bank file.** Taps are not everything: online orders, subscriptions and the plastic card never touch the phone. So the CSV from a bank's website is the check. It is always shown before it's saved, it says what the list missed, and the last import can be undone.
+**The bank file.** Apple Pay isn't everything: the plastic card and typed in card numbers never reach the phone. Those go in by hand, or from the CSV a bank's website exports, which is optional. It is always shown before it's saved, it says what the list missed, and the last import can be undone.
 
 The same purchase typed in, tapped, heard from an alert and found in the bank file is counted once. Card payments are never counted, identical rows are counted instead of thrown away, and an amount that is close but not equal (a tip) is asked about. Places the app can't work out are sorted once by hand and remembered on the phone.
 

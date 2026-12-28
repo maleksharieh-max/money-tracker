@@ -33,10 +33,10 @@ function storeIn(text: string, amount: string): string | null {
     const store = /^(.+?)(?=\s+(?:on|with|using|was|has|is|ending|for|avec|le)\s|\s*[;!\n(|]|[.,:]\s|[.,:]?$|\s+(?:CA|US|C)?\$)/i.exec(rest)?.[1]
     if (store && !/^(your|the|a|this)\b/i.test(store)) return store
   }
-  // Wallet style: the store on one line, the amount on another.
+  // Wallet style, one thing per line: the card, the store, then the amount. So the store is the line right before it.
   const lines = text.split('\n').map((l) => l.trim()).filter(Boolean)
   const row = lines.findIndex((l) => l.includes(amount))
-  const other = lines[row === 0 ? 1 : 0]
+  const other = lines[row === 0 ? 1 : row - 1]
   return lines.length > 1 && row >= 0 && other && !/\b(alert|purchase|transaction|bank|card|visa|mastercard|wallet)\b/i.test(other) && /[a-z]/i.test(other) ? other : null
 }
 
